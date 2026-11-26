@@ -153,7 +153,7 @@ create policy modules_insert on public.modules for insert to authenticated
               and (public.is_admin() or (public.is_teacher() and owner_teacher_id = auth.uid())));
 
 create policy modules_update on public.modules for update to authenticated
-  using (public.owns_module(id))
+  using (institution_id = public.current_institution_id() and public.owns_module(id))
   with check (institution_id = public.current_institution_id()
               and (public.is_admin() or (public.is_teacher() and owner_teacher_id = auth.uid())));
 
@@ -167,7 +167,7 @@ create policy classes_insert on public.classes for insert to authenticated
               and (public.is_admin() or (public.is_teacher() and teacher_id = auth.uid())));
 
 create policy classes_update on public.classes for update to authenticated
-  using (public.can_manage_class(id))
+  using (institution_id = public.current_institution_id() and public.can_manage_class(id))
   with check (institution_id = public.current_institution_id()
               and (public.is_admin() or (public.is_teacher() and teacher_id = auth.uid())));
 
@@ -176,7 +176,8 @@ create policy class_modules_select on public.class_modules for select to authent
          and (public.can_view_class(class_id) or public.owns_module(module_id)));
 
 create policy class_modules_write on public.class_modules for all to authenticated
-  using (public.is_admin() or public.can_manage_class(class_id))
+  using (institution_id = public.current_institution_id()
+         and (public.is_admin() or public.can_manage_class(class_id)))
   with check (institution_id = public.current_institution_id()
               and (public.is_admin()
                    or (public.is_teacher() and public.can_manage_class(class_id))));
@@ -202,12 +203,14 @@ create policy enrollments_insert on public.enrollments for insert to authenticat
               and (public.is_admin() or public.can_manage_class(class_id)));
 
 create policy enrollments_update on public.enrollments for update to authenticated
-  using (public.is_admin() or public.can_manage_class(class_id))
+  using (institution_id = public.current_institution_id()
+         and (public.is_admin() or public.can_manage_class(class_id)))
   with check (institution_id = public.current_institution_id()
               and (public.is_admin() or public.can_manage_class(class_id)));
 
 create policy enrollments_delete on public.enrollments for delete to authenticated
-  using (public.is_admin() or public.can_manage_class(class_id));
+  using (institution_id = public.current_institution_id()
+         and (public.is_admin() or public.can_manage_class(class_id)));
 
 -- ----------------------------------------------------------------------------
 -- Timetable rules & generated sessions
@@ -217,7 +220,8 @@ create policy schedule_rules_select on public.schedule_rules for select to authe
          and public.can_view_class(class_id));
 
 create policy schedule_rules_write on public.schedule_rules for all to authenticated
-  using (public.can_manage_schedule_rule(class_id, class_module_id))
+  using (institution_id = public.current_institution_id()
+         and public.can_manage_schedule_rule(class_id, class_module_id))
   with check (institution_id = public.current_institution_id()
               and public.can_manage_schedule_rule(class_id, class_module_id));
 
@@ -227,7 +231,7 @@ create policy sessions_select on public.sessions for select to authenticated
 
 -- Lifecycle is RPC-only; this policy exists for service-role completeness.
 create policy sessions_write on public.sessions for all to authenticated
-  using (public.can_manage_session(id))
+  using (institution_id = public.current_institution_id() and public.can_manage_session(id))
   with check (institution_id = public.current_institution_id()
               and (public.is_admin()
                    or (public.is_teacher() and teacher_id = auth.uid())
