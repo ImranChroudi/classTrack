@@ -1,24 +1,38 @@
 import { useState } from 'react'
 import { Icon } from '../../components/Icons'
 import { Avatar, Badge, Button, Progress, RateCell, useToast } from '../../components/ui'
+import { ClassFormModal } from '../../components/ClassModuleForms'
 import { SessionStatusBadge } from '../../components/Layout'
 import { navigate } from '../../lib/navigation'
 import { Donut, LineChart } from '../../components/Charts'
 import {
-  classById,
   sessionHistory,
-  studentsByClass,
   teacherDistribution,
   teacherTrend,
   timetable,
 } from '../../data/mockData'
+import { useData } from '../../lib/data'
 import { formatPct, riskMeta } from '../../lib/utils'
 import { cn } from '../../lib/utils'
 
 export default function ClassDetail({ classId }) {
   const toast = useToast()
-  const cls = classById(classId)
+  const { classes, students, modules, canEdit, saveClass } = useData()
+  const cls = classes.find((item) => item.id === classId)
   const [tab, setTab] = useState('overview')
+  const [editOpen, setEditOpen] = useState(false)
+  const [editError, setEditError] = useState('')
+
+  const handleSaveClass = async (input) => {
+    setEditError('')
+    try {
+      await saveClass(input, cls.id)
+      toast({ title: 'Class updated', text: `${cls.code} settings were saved.` })
+    } catch (error) {
+      setEditError(error.message)
+      throw error
+    }
+  }
 
   if (!cls) {
     return (
@@ -37,11 +51,15 @@ export default function ClassDetail({ classId }) {
     )
   }
 
-  const roster = studentsByClass(cls.id)
+  const roster = students.filter((student) => student.classId === cls.id)
+  const classModules = modules.filter((module) => (cls.moduleIds ?? []).includes(module.id))
   const riskCount = roster.filter((student) => student.risk === 'at_risk' || student.risk === 'critical').length
   const trend = teacherTrend.map((point, index) => ({
     ...point,
-    value: Math.max(70, Math.min(100, point.value + (cls.attendance - 92.4) + ((index % 3) - 1) * 0.4)),
+    value: Math.max(
+      70,
+      Math.min(100, point.value + ((cls.attendance ?? 92.4) - 92.4) + ((index % 3) - 1) * 0.4),
+    ),
   }))
   const classSchedule = timetable.filter((entry) => entry.classId === cls.id)
 
@@ -55,7 +73,8 @@ export default function ClassDetail({ classId }) {
           <Button
             icon="edit"
             size="sm"
-            onClick={() => toast({ type: 'info', title: 'Edit class', text: 'Class settings opened in demo mode.' })}
+            disabled={!canEdit}
+            onClick={() => setEditOpen(true)}
           >
             Edit class
           </Button>
@@ -104,7 +123,7 @@ export default function ClassDetail({ classId }) {
           </div>
           <div className="class-detail-stat">
             <div className="class-detail-stat__label">Attendance</div>
-            <div className="class-detail-stat__value">{cls.attendance}%</div>
+            <div className="class-detail-stat__value">{formatPct(cls.attendance)}</div>
           </div>
           <div className="class-detail-stat">
             <div className="class-detail-stat__label">Sessions held</div>
@@ -168,7 +187,7 @@ export default function ClassDetail({ classId }) {
                     data={teacherDistribution}
                     size={140}
                     thickness={18}
-                    centerValue={`${cls.attendance}%`}
+                    centerValue={formatPct(cls.attendance)}
                     centerLabel="Attendance"
                   />
                 </div>
@@ -222,7 +241,7 @@ export default function ClassDetail({ classId }) {
                 </div>
               </div>
               <div className="card__footer">
-                <span className="tiny muted">Next: {cls.nextSession}</span>
+                <span className="tiny muted">Modules: {classModules.length ? classModules.map((module) => module.code).join(', ') : 'none assigned'}</span>
                 <a className="card-link" href="#/teacher/attendance">
                   Start attendance <Icon name="arrowRight" size={12} />
                 </a>
@@ -341,6 +360,8 @@ export default function ClassDetail({ classId }) {
         </section>
       )}
 
+      {editError && <p className="form-error mt-16"><Icon name="alertCircle" size={13} /> {editError}</p>}
+
       {tab === 'sessions' && (
         <section className="card mt-20">
           <div className="card__header card__header--bordered">
@@ -398,6 +419,14 @@ export default function ClassDetail({ classId }) {
           </div>
         </section>
       )}
+
+      <ClassFormModal
+        key={`${cls?.id ?? 'new'}-${editOpen ? 'open' : 'closed'}`}
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        cls={cls}
+        onSave={handleSaveClass}
+      />
     </>
   )
 }

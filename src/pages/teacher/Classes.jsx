@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Icon } from '../../components/Icons'
-import { Badge, Button, Field, Modal, useToast } from '../../components/ui'
+import { ClassFormModal } from '../../components/ClassModuleForms'
+import { Badge, Button, IconButton, Modal, useToast } from '../../components/ui'
 import { PageHeader } from '../../components/Layout'
-import { classes, currentUser } from '../../data/mockData'
+import { useData } from '../../lib/data'
 import { cn } from '../../lib/utils'
 
 function ClassRing({ value, color }) {
@@ -10,10 +11,11 @@ function ClassRing({ value, color }) {
   const stroke = 5
   const radius = (size - stroke) / 2
   const circumference = 2 * Math.PI * radius
-  const dash = (value / 100) * circumference
+  const safeValue = Number(value ?? 0)
+  const dash = (safeValue / 100) * circumference
 
   return (
-    <div className="class-progress-ring" title={`${value}% attendance`}>
+    <div className="class-progress-ring" title={value === null || value === undefined ? 'No attendance recorded' : `${value}% attendance`}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
         <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#F1F5F9" strokeWidth={stroke} />
         <circle
@@ -28,82 +30,82 @@ function ClassRing({ value, color }) {
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
         />
       </svg>
-      <span className="class-progress-ring__text">{value === 0 ? '—' : `${Math.round(value)}%`}</span>
+      <span className="class-progress-ring__text">
+        {value === null || value === undefined ? '—' : `${Math.round(safeValue)}%`}
+      </span>
     </div>
   )
 }
 
-const emptyForm = {
-  code: '',
-  title: '',
-  room: '',
-  day: 'Mon',
-  start: '09:00',
-  end: '10:30',
-  expected: '30',
-}
-
 export default function TeacherClasses() {
   const toast = useToast()
-  const [items, setItems] = useState(classes)
+  const { classes, modules, canEdit, saveClass, deleteClass } = useData()
   const [filter, setFilter] = useState('active')
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState('recent')
-  const [modalOpen, setModalOpen] = useState(false)
-  const [form, setForm] = useState(emptyForm)
+  const [formOpen, setFormOpen] = useState(false)
+  const [editing, setEditing] = useState(null)
+  const [confirmDelete, setConfirmDelete] = useState(null)
+  const [error, setError] = useState('')
 
-  const counts = {
-    all: items.length,
-    active: items.filter((item) => item.status === 'active').length,
-    archived: items.filter((item) => item.status === 'archived').length,
+  const counts = useMemo(
+    () => ({
+      all: classes.length,
+      active: classes.filter((item) => !item.isArchived).length,
+      archived: classes.filter((item) => item.isArchived).length,
+    }),
+    [classes],
+  )
+
+  const visible = useMemo(
+    () =>
+      classes
+        .filter((item) => (filter === 'all' ? true : Boolean(item.isArchived) === (filter === 'archived')))
+        .filter((item) => `${item.code} ${item.title} ${item.room}`.toLowerCase().includes(query.trim().toLowerCase()))
+        .sort((a, b) => {
+          if (sort === 'name') return a.title.localeCompare(b.title)
+          if (sort === 'attendance') {
+            const aRate = a.attendance ?? -1
+            const bRate = b.attendance ?? -1
+            return bRate - aRate
+          }
+          if (sort === 'students') return b.students - a.students
+          return 0
+        }),
+    [classes, filter, query, sort],
+  )
+
+  const openCreate = () => {
+    setEditing(null)
+    setError('')
+    setFormOpen(true)
   }
 
-  const visible = items
-    .filter((item) => (filter === 'all' ? true : item.status === filter))
-    .filter((item) =>
-      `${item.code} ${item.title} ${item.room}`.toLowerCase().includes(query.trim().toLowerCase()),
-    )
-    .sort((a, b) => {
-      if (sort === 'name') return a.title.localeCompare(b.title)
-      if (sort === 'attendance') return b.attendance - a.attendance
-      if (sort === 'students') return b.students - a.students
-      return 0
-    })
+  const openEdit = (cls) => {
+    setEditing(cls)
+    setError('')
+    setFormOpen(true)
+  }
 
-  const update = (key, value) => setForm((current) => ({ ...current, [key]: value }))
-
-  const createClass = (event) => {
-    event.preventDefault()
-    if (!form.code.trim() || !form.title.trim()) return
-    const newClass = {
-      id: `class-${Date.now()}`,
-      code: form.code.trim().toUpperCase(),
-      title: form.title.trim(),
-      description: 'Newly created class.',
-      teacher: currentUser.name,
-      teacherId: currentUser.id,
-      department: 'Computer Science',
-      term: 'Fall 2026',
-      room: form.room || 'TBD',
-      days: [form.day],
-      schedule: `${form.day} · ${form.start} – ${form.end}`,
-      time: form.start,
-      students: Number(form.expected) || 0,
-      sessions: 0,
-      attendance: 0,
-      nextSession: 'Schedule pending',
-      color: '#2563EB',
-      tint: '#EFF6FF',
-      status: 'active',
-    }
-    setItems((current) => [newClass, ...current])
-    setFilter('active')
-    setForm(emptyForm)
-    setModalOpen(false)
+  const handleSave = async (input) => {
+    setError('')
+    const saved = await saveClass(input, editing?.id ?? null)
     toast({
-      title: 'Class created',
-      text: `${newClass.code} · ${newClass.title} is ready. Sessions can now be scheduled.`,
+      title: editing ? 'Class updated' : 'Class created',
+      text: `${saved.code} · ${saved.title} is ready.`,
     })
+  }
+
+  const handleDelete = async () => {
+    if (!confirmDelete) return
+    try {
+      await deleteClass(confirmDelete.id)
+      toast({ title: 'Class archived', text: `${confirmDelete.code} was archived and its students were reassigned.` })
+      setConfirmDelete(null)
+    } catch (deleteError) {
+      setError(deleteError.message)
+      setConfirmDelete(null)
+    }
   }
 
   return (
@@ -111,18 +113,20 @@ export default function TeacherClasses() {
       <PageHeader
         eyebrow="Teaching workspace"
         title="Classes"
-        subtitle="Manage your courses, rosters and weekly schedules for Fall 2026."
+        subtitle="Create cohorts, manage their schedules and assign teaching modules."
         actions={
           <>
-            <Button icon="download" onClick={() => toast({ type: 'info', title: 'Class list exported' })}>
-              Export
+            <Button icon="layers" onClick={() => { window.location.hash = '/teacher/modules' }}>
+              Modules
             </Button>
-            <Button variant="primary" icon="plus" onClick={() => setModalOpen(true)}>
+            <Button variant="primary" icon="plus" disabled={!canEdit} onClick={openCreate}>
               New class
             </Button>
           </>
         }
       />
+
+      {error && <p className="form-error mb-16"><Icon name="alertCircle" size={13} /> {error}</p>}
 
       <div className="row row--between row--wrap" style={{ marginBottom: 18 }}>
         <div className="filter-tabs">
@@ -146,12 +150,7 @@ export default function TeacherClasses() {
         <div className="toolbar">
           <div className="search-field" style={{ width: 240 }}>
             <Icon name="search" size={15} />
-            <input
-              className="input"
-              placeholder="Search classes…"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
+            <input className="input" placeholder="Search classes…" value={query} onChange={(event) => setQuery(event.target.value)} />
           </div>
           <select className="select" style={{ width: 150 }} value={sort} onChange={(event) => setSort(event.target.value)}>
             <option value="recent">Recently active</option>
@@ -165,167 +164,107 @@ export default function TeacherClasses() {
       {visible.length === 0 ? (
         <div className="card">
           <div className="empty-state">
-            <div className="empty-state__icon">
-              <Icon name="book" size={22} />
-            </div>
+            <div className="empty-state__icon"><Icon name="book" size={22} /></div>
             <h3>No classes found</h3>
             <p>Try a different filter or create a new class.</p>
           </div>
         </div>
       ) : (
         <div className="class-grid">
-          {visible.map((item) => (
-            <a
-              className="class-card"
-              key={item.id}
-              href={`#/teacher/classes/${item.id}`}
-              style={{ '--class-color': item.color, '--class-tint': item.tint }}
-            >
-              <div className="class-card__top">
-                <div style={{ minWidth: 0 }}>
-                  <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                    <span className="class-code">{item.code}</span>
-                    {item.status === 'archived' && <Badge tone="slate">Archived</Badge>}
+          {visible.map((item) => {
+            const moduleCount = modules.filter((module) => (item.moduleIds ?? []).includes(module.id)).length
+            return (
+              <div className="class-card-wrap" key={item.id}>
+                <a
+                  className="class-card"
+                  href={`#/teacher/classes/${item.id}`}
+                  style={{ '--class-color': item.color, '--class-tint': item.tint }}
+                >
+                  <div className="class-card__top">
+                    <div style={{ minWidth: 0 }}>
+                      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                        <span className="class-code">{item.code}</span>
+                        {item.isArchived && <Badge tone="slate">Archived</Badge>}
+                      </div>
+                      <h3 className="mt-8">{item.title}</h3>
+                    </div>
+                    <ClassRing value={item.attendance} color={item.color} />
                   </div>
-                  <h3 className="mt-8">{item.title}</h3>
-                </div>
-                <ClassRing value={item.attendance} color={item.color} />
-              </div>
 
-              <div className="class-card__meta">
-                <span>
-                  <Icon name="calendar" size={12} />
-                  {item.schedule}
-                </span>
-                <span>
-                  <Icon name="mapPin" size={12} />
-                  {item.room} · {item.term}
-                </span>
-              </div>
+                  <div className="class-card__meta">
+                    <span><Icon name="calendar" size={12} /> {item.schedule}</span>
+                    <span><Icon name="mapPin" size={12} /> {item.room} · {item.term}</span>
+                  </div>
 
-              <div className="class-card__stats">
-                <div>
-                  <div className="class-stat__label">Students</div>
-                  <div className="class-stat__value">{item.students}</div>
-                </div>
-                <div>
-                  <div className="class-stat__label">Sessions</div>
-                  <div className="class-stat__value">{item.sessions}</div>
-                </div>
-              </div>
+                  <div className="class-card__stats">
+                    <div>
+                      <div className="class-stat__label">Students</div>
+                      <div className="class-stat__value">{item.students}</div>
+                    </div>
+                    <div>
+                      <div className="class-stat__label">Modules</div>
+                      <div className="class-stat__value">{moduleCount}</div>
+                    </div>
+                    <div>
+                      <div className="class-stat__label">Sessions</div>
+                      <div className="class-stat__value">{item.sessions}</div>
+                    </div>
+                  </div>
 
-              <div className="class-card__foot">
-                <span className="row" style={{ gap: 5 }}>
-                  <span
-                    className="status-dot"
-                    style={{
-                      background:
-                        item.status === 'archived'
-                          ? '#94A3B8'
-                          : item.attendance >= 90
-                            ? '#16A34A'
-                            : item.attendance >= 85
-                              ? '#D97706'
-                              : '#DC2626',
-                    }}
-                  />
-                  {item.nextSession}
-                </span>
-                <span className="card-link">
-                  Open <Icon name="arrowRight" size={12} />
-                </span>
+                  <div className="class-card__foot">
+                    <span className="row" style={{ gap: 5 }}>
+                      <span
+                        className="status-dot"
+                        style={{
+                          background: item.isArchived
+                            ? '#94A3B8'
+                            : item.attendance >= 90
+                              ? '#16A34A'
+                              : item.attendance >= 85
+                                ? '#D97706'
+                                : '#DC2626',
+                        }}
+                      />
+                      {item.isArchived ? 'Archived' : item.nextSession}
+                    </span>
+                    <span className="card-link">Open <Icon name="arrowRight" size={12} /></span>
+                  </div>
+                </a>
+                {canEdit && (
+                  <div className="class-card__actions">
+                    <IconButton icon="edit" label={`Edit ${item.code}`} size={15} onClick={() => openEdit(item)} />
+                    <IconButton icon="trash" label={`Delete ${item.code}`} size={15} onClick={() => setConfirmDelete(item)} />
+                  </div>
+                )}
               </div>
-            </a>
-          ))}
+            )
+          })}
         </div>
       )}
 
+      <ClassFormModal
+        key={`${editing?.id ?? 'new'}-${formOpen ? 'open' : 'closed'}`}
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        cls={editing}
+        onSave={handleSave}
+      />
+
       <Modal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title="Create a class"
-        subtitle="Set up the course structure. You can add the full timetable and roster afterwards."
+        open={Boolean(confirmDelete)}
+        onClose={() => setConfirmDelete(null)}
+        title="Archive class"
+        subtitle="Students in this class will be moved to another active class. Attendance history is preserved."
         icon="book"
+        width="narrow"
         footer={
           <>
-            <Button variant="ghost" onClick={() => setModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" icon="plus" onClick={createClass}>
-              Create class
-            </Button>
+            <Button variant="ghost" onClick={() => setConfirmDelete(null)}>Cancel</Button>
+            <Button variant="danger" icon="book" onClick={handleDelete}>Archive class</Button>
           </>
         }
       >
-        <form onSubmit={createClass}>
-          <div className="form-grid">
-            <Field label="Class code">
-              <input
-                className="input"
-                placeholder="CS-320"
-                value={form.code}
-                onChange={(event) => update('code', event.target.value)}
-                required
-              />
-            </Field>
-            <Field label="Room">
-              <input
-                className="input"
-                placeholder="B-204"
-                value={form.room}
-                onChange={(event) => update('room', event.target.value)}
-              />
-            </Field>
-            <Field label="Class title" full>
-              <input
-                className="input"
-                placeholder="Distributed Systems"
-                value={form.title}
-                onChange={(event) => update('title', event.target.value)}
-                required
-              />
-            </Field>
-            <Field label="Day">
-              <select className="select" value={form.day} onChange={(event) => update('day', event.target.value)}>
-                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((day) => (
-                  <option key={day} value={day}>{day}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Expected students">
-              <input
-                className="input"
-                type="number"
-                min="1"
-                value={form.expected}
-                onChange={(event) => update('expected', event.target.value)}
-              />
-            </Field>
-            <Field label="Starts">
-              <input
-                className="input"
-                type="time"
-                value={form.start}
-                onChange={(event) => update('start', event.target.value)}
-              />
-            </Field>
-            <Field label="Ends">
-              <input
-                className="input"
-                type="time"
-                value={form.end}
-                onChange={(event) => update('end', event.target.value)}
-              />
-            </Field>
-            <div className="field--full">
-              <div className="info-banner">
-                <Icon name="info" size={15} className="info-banner__icon" />
-                Sessions will be generated from this schedule for the active term. You can import a
-                full timetable later.
-              </div>
-            </div>
-          </div>
-        </form>
+        <p className="small">Archive <strong>{confirmDelete?.code} · {confirmDelete?.title}</strong>?</p>
       </Modal>
     </>
   )

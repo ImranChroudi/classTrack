@@ -1,6 +1,7 @@
 export const teacherNav = [
   { label: 'Dashboard', icon: 'dashboard', path: '/teacher/dashboard' },
   { label: 'Classes', icon: 'book', path: '/teacher/classes' },
+  { label: 'Modules', icon: 'layers', path: '/teacher/modules' },
   { label: 'Students', icon: 'users', path: '/teacher/students' },
   { label: 'Timetable', icon: 'calendar', path: '/teacher/timetable' },
   { label: 'Attendance', icon: 'clipboardCheck', path: '/teacher/attendance', badge: 'Live' },
@@ -17,6 +18,7 @@ export const adminNav = [
 export const pageTitles = {
   '/teacher/dashboard': 'Dashboard',
   '/teacher/classes': 'Classes',
+  '/teacher/modules': 'Modules',
   '/teacher/students': 'Students',
   '/teacher/timetable': 'Timetable',
   '/teacher/attendance': 'Attendance',

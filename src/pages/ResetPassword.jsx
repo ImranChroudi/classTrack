@@ -5,7 +5,7 @@ import { useAuth } from '../lib/auth'
 import { navigate } from '../lib/navigation'
 
 export default function ResetPassword() {
-  const { updatePassword } = useAuth()
+  const { updatePassword, isSignedIn } = useAuth()
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -15,12 +15,16 @@ export default function ResetPassword() {
     event.preventDefault()
     setError('')
     setMessage('')
+    if (!isSignedIn) {
+      setError('Open the password reset link from your Clerk email, sign in, then set a new password here.')
+      return
+    }
     setLoading(true)
     try {
       const { error: err } = await updatePassword(password)
       if (err) setError(err.message)
       else {
-        setMessage('Password updated. You can now sign in.')
+        setMessage('Password updated. You can now continue.')
         setTimeout(() => navigate('/login'), 1500)
       }
     } catch (err) {

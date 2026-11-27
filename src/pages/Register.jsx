@@ -1,21 +1,17 @@
 import { useState } from 'react'
-import { Icon, LogoMark } from '../components/Icons'
+import { LogoMark } from '../components/Icons'
 import { Button, Field } from '../components/ui'
 import { useAuth } from '../lib/auth'
 
-
-const roles = [
-  { key: 'teacher', label: 'Teacher', icon: 'graduation' },
-  { key: 'student', label: 'Student', icon: 'users' },
-]
-
 export default function Register() {
-  const { signUp } = useAuth()
-  const [role, setRole] = useState('teacher')
+  const { signUp, verifySignUpCode, profileError, profileSyncing } = useAuth()
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [accountType, setAccountType] = useState('student')
+  const [code, setCode] = useState('')
+  const [needsCode, setNeedsCode] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
@@ -26,14 +22,22 @@ export default function Register() {
     setMessage('')
     setLoading(true)
     try {
+      if (needsCode) {
+        const { error: err } = await verifySignUpCode(code.trim())
+        if (err) setError(err.message)
+        else setMessage('Email verified. Redirecting to your workspace…')
+        return
+      }
       const { data, error: err } = await signUp(email, password, {
         first_name: firstName,
         last_name: lastName,
-        role,
+        role: accountType,
       })
       if (err) setError(err.message)
-      else if (!data.session) setMessage('Account created. Check your email to verify before signing in.')
-      else setMessage('Account created. Redirecting to your workspace…')
+      else if (!data?.session) {
+        setNeedsCode(true)
+        setMessage('Account created. Enter the verification code sent by Clerk to your email.')
+      } else setMessage('Account created. Redirecting to your workspace…')
     } catch (err) {
       setError(err.message || 'Unable to create your account.')
     } finally {
@@ -53,21 +57,13 @@ export default function Register() {
         </div>
         <div className="auth__content">
           <h1 className="auth__title">Create your account</h1>
-          <p className="auth__text">Teachers and students can register. Administrator accounts must be provisioned by your institution.</p>
+          <p className="auth__text">Anyone can create a ClassTrack account. Teacher and administrator access is assigned by your institution after sign-up.</p>
         </div>
       </aside>
       <main className="auth__main">
         <div className="auth-form">
-          <h2 className="auth-form__title">Sign up</h2>
-          <div className="auth-tabs" role="tablist">
-            {roles.map((r) => (
-              <button key={r.key} type="button" role="tab" aria-selected={role === r.key}
-                className={role === r.key ? 'is-active' : ''}
-                onClick={() => setRole(r.key)}>
-                <Icon name={r.icon} size={14} /> {r.label}
-              </button>
-            ))}
-          </div>
+          <h2 className="auth-form__title">Create account</h2>
+          <p className="auth-form__sub">Sign up with your institutional email. Your institution can grant teacher or administrator access.</p>
           <form onSubmit={handleSubmit}>
             <div className="stack--sm" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <Field label="First name">
@@ -76,17 +72,30 @@ export default function Register() {
               <Field label="Last name">
                 <input className="input" value={lastName} onChange={(e) => setLastName(e.target.value)} required />
               </Field>
+              <Field label="Account type">
+                <select className="input" value={accountType} onChange={(event) => setAccountType(event.target.value)}>
+                  <option value="student">Student</option>
+                  <option value="teacher">Teacher (requires institution approval)</option>
+                </select>
+              </Field>
               <Field label="Institutional email">
                 <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
               </Field>
               <Field label="Password">
-                <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} />
+                <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} disabled={needsCode} />
               </Field>
+              {needsCode && (
+                <Field label="Verification code">
+                  <input className="input" value={code} onChange={(e) => setCode(e.target.value)} required />
+                </Field>
+              )}
             </div>
             {error && <p style={{ color: '#DC2626', marginTop: 12 }}>{error}</p>}
             {message && <p style={{ color: '#059669', marginTop: 12 }}>{message}</p>}
+            {profileSyncing && <p style={{ color: '#2563EB', marginTop: 12 }}>Syncing your profile with Supabase…</p>}
+            {profileError && <p style={{ color: '#DC2626', marginTop: 12 }}>{profileError}</p>}
             <Button variant="primary" size="lg" className="btn--block" type="submit" disabled={loading} iconRight="arrowRight" style={{ marginTop: 16 }}>
-              {loading ? 'Creating…' : 'Create account'}
+              {loading ? (needsCode ? 'Verifying…' : 'Creating…') : (needsCode ? 'Verify email' : 'Create account')}
             </Button>
           </form>
           <div className="row" style={{ marginTop: 18, justifyContent: 'center', gap: 6 }}>

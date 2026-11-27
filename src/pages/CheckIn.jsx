@@ -3,11 +3,24 @@ import { Icon, LogoMark } from '../components/Icons'
 import { Avatar, Badge, Button, Field } from '../components/ui'
 import { currentSession } from '../data/mockData'
 import { navigate } from '../lib/navigation'
+import { useAuth } from '../lib/auth'
 
 export default function CheckIn({ initialCode = '' }) {
+  const { isSignedIn, signOut } = useAuth()
   const [code, setCode] = useState(initialCode)
   const [verified, setVerified] = useState(Boolean(initialCode))
   const [checkedIn, setCheckedIn] = useState(false)
+
+  const goHome = async () => {
+    if (isSignedIn) {
+      try {
+        await signOut()
+      } catch {
+        // Continue to the sign-in page even if sign-out fails.
+      }
+    }
+    navigate('/login')
+  }
 
   const submitCode = (event) => {
     event.preventDefault()
@@ -16,15 +29,20 @@ export default function CheckIn({ initialCode = '' }) {
 
   return (
     <div className="checkin-page">
-      <a className="checkin-brand" href="#/login">
-        <LogoMark size={32} />
-        <span>
-          <span className="brand-name">
-            Class<span>Track</span>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', maxWidth: 460, marginBottom: 18 }}>
+        <a className="checkin-brand" href="#/login" style={{ marginBottom: 0 }}>
+          <LogoMark size={32} />
+          <span>
+            <span className="brand-name">
+              Class<span>Track</span>
+            </span>
+            <span className="brand-sub">Student check-in</span>
           </span>
-          <span className="brand-sub">Student check-in</span>
-        </span>
-      </a>
+        </a>
+        <Button variant="ghost" size="sm" onClick={goHome}>
+          {isSignedIn ? 'Sign out' : 'Back to home'}
+        </Button>
+      </div>
 
       <div className="checkin-card">
         <div className="checkin-card__head">

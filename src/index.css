@@ -4398,6 +4398,172 @@ ul, ol {
 }
 
 /* ==========================================================================
+   Management forms and student import
+   ========================================================================== */
+
+.hidden-input { display: none; }
+.error-text { color: var(--red); }
+.form-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 9px 11px;
+  border: 1px solid var(--red-border);
+  border-radius: 8px;
+  background: var(--red-bg);
+  color: var(--red);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.input--error { border-color: var(--red); background: var(--red-bg); }
+
+.day-picker,
+.color-picker { display: flex; gap: 6px; flex-wrap: wrap; }
+.day-chip {
+  min-width: 39px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.day-chip.is-active {
+  background: var(--blue-50);
+  border-color: var(--blue-500);
+  color: var(--blue-700);
+}
+.color-dot {
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.color-dot.is-active { box-shadow: 0 0 0 2px var(--ink); }
+.check-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-2);
+  margin-top: 4px;
+}
+.checkbox { width: 14px; height: 14px; accent-color: var(--blue-600); cursor: pointer; }
+.class-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+.class-picker__item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 9px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.class-picker__item.is-active { border-color: var(--blue-300); background: var(--blue-50); }
+.class-picker__item .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.module-swatch { width: 8px; height: 30px; border-radius: 4px; flex-shrink: 0; }
+.field--full { grid-column: 1 / -1; }
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.stepper__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 550;
+}
+.stepper__step.is-active { color: var(--blue-700); }
+.stepper__number {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  font-size: 10px;
+  font-weight: 700;
+}
+.stepper__step.is-active .stepper__number { background: var(--blue-600); color: #fff; }
+.stepper__arrow { color: var(--muted-2); }
+.import-file-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.import-file-card > :last-child { margin-left: auto; }
+.mapping-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.review-tabs { display: flex; gap: 5px; flex-wrap: wrap; }
+.review-tab {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.review-tab.is-active {
+  background: var(--blue-50);
+  border-color: var(--blue-300);
+  color: var(--blue-700);
+  font-weight: 600;
+}
+.review-table { max-height: 330px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; }
+.review-table .input--sm,
+.review-table .select--sm { height: 30px; font-size: 11.5px; padding: 0 7px; }
+.review-cell-group { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; min-width: 150px; }
+.is-muted-row { opacity: 0.65; }
+.row-issues {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+  color: var(--red);
+  font-size: 10px;
+  max-width: 230px;
+}
+.import-success {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 7px;
+  padding: 30px 20px;
+}
+.import-success h3 { font-size: 15px; }
+.import-success p { font-size: 12px; color: var(--muted); max-width: 420px; line-height: 1.5; }
+
+@media (max-width: 700px) {
+  .mapping-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .class-picker { grid-template-columns: 1fr; }
+}
+
+/* ==========================================================================
    Responsive
    ========================================================================== */
 

@@ -4,12 +4,14 @@ import { navigate, pageTitles } from './lib/navigation'
 import { LogoMark } from './components/Icons'
 import { Button, EmptyState, ToastProvider } from './components/ui'
 import { AuthProvider, useAuth } from './lib/auth'
+import { DataProvider } from './lib/data'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import ResetPassword from './pages/ResetPassword'
 import CheckIn from './pages/CheckIn'
 import TeacherDashboard from './pages/teacher/Dashboard'
 import TeacherClasses from './pages/teacher/Classes'
+import TeacherModules from './pages/teacher/Modules'
 import ClassDetail from './pages/teacher/ClassDetail'
 import TeacherStudents from './pages/teacher/Students'
 import TeacherTimetable from './pages/teacher/Timetable'
@@ -104,6 +106,7 @@ function AccountUnavailable({ profile, profileError, signOut }) {
     try {
       const { error: signOutError } = await signOut()
       if (signOutError) setError(signOutError.message)
+      else window.location.hash = '#/login'
     } catch (signOutError) {
       setError(signOutError.message || 'Unable to sign out.')
     }
@@ -114,7 +117,7 @@ function AccountUnavailable({ profile, profileError, signOut }) {
       ? 'Your account is awaiting activation by your institution.'
       : profile?.status === 'suspended'
         ? 'This account has been suspended. Contact your institution for help.'
-        : profileError || 'An active account profile could not be found.'
+        : profileError || 'An active account profile could not be found. Check that the Clerk "supabase" JWT template is configured and that your profile has an active status.'
 
   return (
     <div className="auth">
@@ -177,14 +180,16 @@ function Workspace() {
     )
   }
 
-  if (session && (!profile || profile.status !== 'active')) {
-    return <AccountUnavailable profile={profile} profileError={profileError} signOut={signOut} />
-  }
-
+  // Public routes stay reachable even with an inactive/expired account so the
+  // user can sign in with a different account or use a check-in link.
   if (path === '/login') return <Login />
   if (path === '/register') return <Register />
   if (path === '/reset') return <ResetPassword />
   if (path === '/checkin') return <CheckIn initialCode={route.query.get('code') ?? ''} />
+
+  if (session && (!profile || profile.status !== 'active')) {
+    return <AccountUnavailable profile={profile} profileError={profileError} signOut={signOut} />
+  }
 
   const isTeacher = path === '/teacher' || path.startsWith('/teacher/')
   const isAdmin = path === '/admin' || path.startsWith('/admin/')
@@ -196,6 +201,7 @@ function Workspace() {
   let page
   if (path === '/teacher' || path === '/teacher/dashboard') page = <TeacherDashboard />
   else if (path === '/teacher/classes') page = <TeacherClasses />
+  else if (path === '/teacher/modules') page = <TeacherModules />
   else if (path.startsWith('/teacher/classes/')) {
     page = <ClassDetail key={path} classId={path.split('/')[3]} />
   } else if (path === '/teacher/students') page = <TeacherStudents />
@@ -221,7 +227,9 @@ export default function App() {
   return (
     <ToastProvider>
       <AuthProvider>
-        <Workspace />
+        <DataProvider>
+          <Workspace />
+        </DataProvider>
       </AuthProvider>
     </ToastProvider>
   )

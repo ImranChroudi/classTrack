@@ -4,12 +4,24 @@ const url = import.meta.env.VITE_SUPABASE_URL
 const key =
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY
 
-if (!url || !key) {
-  throw new Error(
-    'Missing Supabase configuration. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.',
-  )
+/**
+ * Supabase is optional: the workspace works in local demo mode when these
+ * variables are absent. Importing this module must never crash the app.
+ */
+export const hasSupabaseConfig = Boolean(url && key)
+
+/**
+ * Native Clerk ↔ Supabase integration: pass a callback that returns the
+ * current Clerk session token. Supabase validates it as a third-party auth
+ * provider, so no `supabase` JWT template is needed.
+ */
+export function createSupabaseClient({ accessToken } = {}) {
+  if (!hasSupabaseConfig) return null
+  return createClient(url, key, {
+    auth: { persistSession: !accessToken, autoRefreshToken: !accessToken },
+    ...(accessToken ? { accessToken } : {}),
+  })
 }
 
-export const supabase = createClient(url, key, {
-  auth: { persistSession: true, autoRefreshToken: true },
-})
+/** Default client: uses a Supabase Auth session when one exists. */
+export const supabase = createSupabaseClient()

@@ -6,12 +6,14 @@ import {
   adminUser,
   classes,
   currentUser,
-  institution,
+  institution as mockInstitution,
   notifications as seedNotifications,
   teachers,
 } from '../data/mockData'
 import { cn } from '../lib/utils'
 import { adminNav, navigate, pageTitles, teacherNav } from '../lib/navigation'
+import { useAuth } from '../lib/auth'
+import { useData } from '../lib/data'
 
 function currentTitle(route) {
   if (route.startsWith('/teacher/classes/')) {
@@ -24,8 +26,10 @@ function currentTitle(route) {
 /* --------------------------------------------------------------------------
    Sidebar
    -------------------------------------------------------------------------- */
-function Sidebar({ role, route, open, onClose }) {
+function Sidebar({ role, route, open, onClose, onSignOut }) {
   const user = role === 'admin' ? adminUser : currentUser
+  const { institution: dataInstitution } = useData()
+  const institution = dataInstitution || mockInstitution
   const nav = role === 'admin' ? adminNav : teacherNav
   const base = role === 'admin' ? '/admin' : '/teacher'
 
@@ -111,14 +115,15 @@ function Sidebar({ role, route, open, onClose }) {
             <Icon name="user" size={17} className="nav-icon" />
             Profile
           </a>
-          <a
-            href="#/login"
+          <button
+            type="button"
             className="nav-item"
-            onClick={onClose}
+            onClick={async () => { onClose(); await onSignOut?.() }}
+            style={{ width: '100%', background: 'transparent', border: 0, textAlign: 'left' }}
           >
-            <Icon name="help" size={17} className="nav-icon" />
-            Help & support
-          </a>
+            <Icon name="logout" size={17} className="nav-icon" />
+            Sign out
+          </button>
         </div>
       </nav>
 
@@ -249,8 +254,14 @@ function NotificationBell() {
 /* --------------------------------------------------------------------------
    Topbar
    -------------------------------------------------------------------------- */
-function Topbar({ role, route, onOpenMenu, onOpenPalette }) {
-  const user = role === 'admin' ? adminUser : currentUser
+function Topbar({ role, route, onOpenMenu, onOpenPalette, onSignOut }) {
+  const { profile } = useAuth()
+  const fallback = role === 'admin' ? adminUser : currentUser
+  const user = profile ? {
+    name: `${profile.first_name || ''} ${profile.last_name || ''}`.trim() || fallback.name,
+    email: profile.email || fallback.email,
+    color: fallback.color,
+  } : fallback
   const roleLabel = role === 'admin' ? 'Administration' : 'Teacher workspace'
   const title = currentTitle(route)
 
@@ -314,7 +325,7 @@ function Topbar({ role, route, onOpenMenu, onOpenPalette }) {
             Switch to {role === 'admin' ? 'teacher' : 'admin'} view
           </MenuItem>
           <div className="menu-sep" />
-          <MenuItem icon="logout" danger onClick={() => navigate('/login')}>
+          <MenuItem icon="logout" danger onClick={async () => { await onSignOut?.() }}>
             Sign out
           </MenuItem>
         </Dropdown>
@@ -458,9 +469,16 @@ function CommandPalette({ open, onClose, role }) {
    Shell
    -------------------------------------------------------------------------- */
 export function AppShell({ role, route, children }) {
+  const { signOut, profileError } = useAuth()
+  const { mode, syncError } = useData()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [previousRoute, setPreviousRoute] = useState(route)
+
+  const handleSignOut = async () => {
+    await signOut()
+    window.location.hash = '#/login'
+  }
 
   if (previousRoute !== route) {
     setPreviousRoute(route)
@@ -480,7 +498,7 @@ export function AppShell({ role, route, children }) {
 
   return (
     <div className="app-shell">
-      <Sidebar role={role} route={route} open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <Sidebar role={role} route={route} open={sidebarOpen} onClose={() => setSidebarOpen(false)} onSignOut={handleSignOut} />
       <div
         className={cn('sidebar-scrim', sidebarOpen && 'is-visible')}
         onClick={() => setSidebarOpen(false)}
@@ -492,8 +510,21 @@ export function AppShell({ role, route, children }) {
           route={route}
           onOpenMenu={() => setSidebarOpen(true)}
           onOpenPalette={() => setPaletteOpen(true)}
+          onSignOut={handleSignOut}
         />
-        <main className="page">{children}</main>
+        <main className="page">
+          {(mode === 'local' || profileError) && (
+            <div className="info-banner info-banner--amber mb-16">
+              <Icon name="info" size={15} className="info-banner__icon" />
+              <span>
+                {profileError ||
+                  syncError ||
+                  'Demo workspace: changes are saved in this browser only. Connect Supabase to sync them across devices.'}
+              </span>
+            </div>
+          )}
+          {children}
+        </main>
       </div>
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} role={role} />
     </div>

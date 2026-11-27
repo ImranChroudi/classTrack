@@ -1,8 +1,9 @@
 import { useAuth } from '../lib/auth'
+import { useData } from '../lib/data'
 import { useState } from 'react'
 import { Icon, LogoMark } from '../components/Icons'
 import { Button, Field } from '../components/ui'
-import { institution } from '../data/mockData'
+// Institution name now comes from Supabase when available.
 
 
 const features = [
@@ -19,6 +20,8 @@ export default function Login() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const { signIn, resetPassword, authError } = useAuth()
+  const { institution: dataInstitution } = useData()
+  const institution = dataInstitution || { name: 'ClassTrack' }
   const handleSignIn = async (event) => {
     event.preventDefault()
     setError('')
@@ -45,7 +48,7 @@ export default function Login() {
     try {
       const { error: err } = await resetPassword(email.trim())
       if (err) setError(err.message)
-      else setMessage('If an account exists for that email, a password reset link has been sent.')
+      else setMessage('If an account exists for that email, a Clerk password reset email has been sent.')
     } catch (err) {
       setError(err.message || 'Unable to request a password reset.')
     } finally {
@@ -126,7 +129,7 @@ export default function Login() {
           </div>
 
           <h2 className="auth-form__title">Welcome back</h2>
-          <p className="auth-form__sub">Sign in to your {institution.name} workspace.</p>
+          <p className="auth-form__sub">Sign in to your {institution.name} workspace with Clerk.</p>
 
           <form onSubmit={handleSignIn}>
             <div className="stack--sm" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>

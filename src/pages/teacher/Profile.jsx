@@ -3,19 +3,47 @@ import { Icon } from '../../components/Icons'
 import { Avatar, Badge, Button, Field, Toggle, useToast } from '../../components/ui'
 import { PageHeader } from '../../components/Layout'
 import { adminUser, classes, currentUser, institution } from '../../data/mockData'
+import { useAuth } from '../../lib/auth'
 
 export default function Profile({ role = 'teacher' }) {
   const toast = useToast()
-  const user = role === 'admin' ? adminUser : currentUser
+  const { profile, updateProfile, updatePassword, signOut } = useAuth()
+  const fallback = role === 'admin' ? adminUser : currentUser
+  const user = profile ? {
+    ...fallback,
+    name: `${profile.first_name || ''} ${profile.last_name || ''}`.trim() || fallback.name,
+    firstName: profile.first_name || fallback.firstName,
+    lastName: profile.last_name || fallback.lastName,
+    email: profile.email || fallback.email,
+    employeeId: profile.clerk_id || fallback.employeeId,
+  } : fallback
   const [prefs, setPrefs] = useState({
     sessions: true,
     weekly: true,
     risk: true,
     product: false,
   })
-  const [mfa, setMfa] = useState(role === 'admin')
+  const [mfa] = useState(role === 'admin')
 
-  const save = () => toast({ title: 'Profile updated', text: 'Your changes were saved successfully.' })
+  const [firstName, setFirstName] = useState(user.firstName || '')
+  const [lastName, setLastName] = useState(user.lastName || '')
+  const [saving, setSaving] = useState(false)
+
+  const save = async () => {
+    setSaving(true)
+    const { error } = await updateProfile({ firstName: firstName.trim(), lastName: lastName.trim() })
+    setSaving(false)
+    if (error) toast({ type: 'error', title: 'Profile update failed', text: error.message })
+    else toast({ title: 'Profile updated', text: 'Your Clerk profile was saved successfully.' })
+  }
+
+  const changePassword = async () => {
+    const next = window.prompt('Enter a new password (minimum 8 characters):')
+    if (!next) return
+    const { error } = await updatePassword(next)
+    if (error) toast({ type: 'error', title: 'Password update failed', text: error.message })
+    else toast({ title: 'Password updated', text: 'Your Clerk password has been changed.' })
+  }
 
   return (
     <>
@@ -24,7 +52,7 @@ export default function Profile({ role = 'teacher' }) {
         title="Profile"
         subtitle="Manage your personal information, teaching load and notification preferences."
         actions={
-          <Button variant="primary" icon="check" onClick={save}>
+          <Button variant="primary" icon="check" onClick={save} disabled={saving}>
             Save changes
           </Button>
         }
@@ -211,13 +239,13 @@ export default function Profile({ role = 'teacher' }) {
             <div className="card__body">
               <div className="form-grid">
                 <Field label="First name">
-                  <input className="input" defaultValue={user.firstName} />
+                  <input className="input" value={firstName} onChange={(e) => setFirstName(e.target.value)} />
                 </Field>
                 <Field label="Last name">
-                  <input className="input" defaultValue={user.lastName} />
+                  <input className="input" value={lastName} onChange={(e) => setLastName(e.target.value)} />
                 </Field>
-                <Field label="Email" hint="Changing your email requires verification.">
-                  <input className="input" type="email" defaultValue={user.email} />
+                <Field label="Email" hint="Email is managed by Clerk authentication.">
+                  <input className="input" type="email" defaultValue={user.email} disabled />
                 </Field>
                 <Field label="Phone">
                   <input className="input" defaultValue={user.phone} />
@@ -237,7 +265,7 @@ export default function Profile({ role = 'teacher' }) {
               </div>
               <div className="row row--between mt-16">
                 <span className="tiny muted">Last updated on November 12, 2026</span>
-                <Button variant="primary" size="sm" icon="check" onClick={save}>Save changes</Button>
+                <Button variant="primary" size="sm" icon="check" onClick={save} disabled={saving}>{saving ? "Saving..." : "Save changes"}</Button>
               </div>
             </div>
           </section>
@@ -284,26 +312,26 @@ export default function Profile({ role = 'teacher' }) {
               <div className="switch-row">
                 <div>
                   <div className="switch-row__title">Password</div>
-                  <div className="switch-row__text">Last changed 3 months ago.</div>
+                  <div className="switch-row__text">Managed by Clerk. You can update your password here.</div>
                 </div>
-                <Button size="sm" variant="secondary" onClick={() => toast({ type: 'info', title: 'Password reset email sent' })}>
+                <Button size="sm" variant="secondary" onClick={changePassword}>
                   Change
                 </Button>
               </div>
               <div className="switch-row">
                 <div>
                   <div className="switch-row__title">Two-factor authentication</div>
-                  <div className="switch-row__text">Require a verification code when signing in.</div>
+                  <div className="switch-row__text">Configure MFA in your Clerk user/account settings.</div>
                 </div>
-                <Toggle checked={mfa} label="Two-factor authentication" onChange={setMfa} />
+                <Badge tone={mfa ? "green" : "slate"}>{mfa ? "Managed in Clerk" : "Configure in Clerk"}</Badge>
               </div>
               <div className="switch-row">
                 <div>
                   <div className="switch-row__title">Active sessions</div>
-                  <div className="switch-row__text">MacBook Pro · Chrome · Casablanca, MA (current)</div>
+                  <div className="switch-row__text">Current Clerk session</div>
                 </div>
-                <Button size="sm" variant="ghost" onClick={() => toast({ type: 'error', title: 'Other sessions signed out' })}>
-                  Sign out others
+                <Button size="sm" variant="ghost" onClick={async () => { await signOut(); window.location.hash='#/login' }}>
+                  Sign out
                 </Button>
               </div>
             </div>
