@@ -16,7 +16,7 @@ import { useAuthContext } from '../../lib/auth'
 import { useAsync } from '../../lib/hooks'
 import { ATTENDANCE_THRESHOLD } from '../../lib/constants.js'
 import { fmtDate, fmtTime, fromNow } from '../../lib/utils'
-import { AreaChart, BarChart, ChartLegend } from '../../components/charts'
+import { AreaChart, BarChart, ChartLegend } from '../../components/Charts'
 import {
   Avatar,
   Badge,
