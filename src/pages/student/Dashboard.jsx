@@ -14,7 +14,7 @@ import { useAuthContext } from '../../lib/auth'
 import { useAsync } from '../../lib/hooks'
 import { ATTENDANCE_THRESHOLD } from '../../lib/constants.js'
 import { fmtDate, fmtTime, pct } from '../../lib/utils'
-import { Donut } from '../../components/charts.jsx'
+
 import {
   Badge,
   Card,
@@ -30,6 +30,7 @@ import {
   StatusBadge,
   TableSkeleton,
 } from '../../components/ui'
+import { Donut } from '../../components/charts.jsx'
 
 export default function StudentDashboard() {
   const auth = useAuthContext()
