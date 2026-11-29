@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { useAuthContext } from '../../lib/auth'
 import { useAsync } from '../../lib/hooks'
-import { CLASS_TONE, DEPARTMENTS } from '../../lib/constants'
+import { CLASS_TONE, DEPARTMENTS } from '../../lib/constants.js'
 import { ClassFormModal } from '../../components/Forms'
 import {
   Badge,

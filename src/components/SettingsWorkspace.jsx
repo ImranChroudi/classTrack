@@ -19,7 +19,7 @@ import {
 } from 'lucide-react'
 import { useAuthContext } from '../lib/auth'
 import { useAsync } from '../lib/hooks'
-import { DEPARTMENTS } from '../lib/constants'
+import { DEPARTMENTS } from '../lib/constants.js'
 import { fmtDate } from '../lib/utils'
 import {
   Avatar,

@@ -17,7 +17,7 @@ import {
 } from 'lucide-react'
 import { useAuthContext } from '../../lib/auth'
 import { useAsync } from '../../lib/hooks'
-import { CLASS_TONE, TIME_SLOTS } from '../../lib/constants'
+import { CLASS_TONE, TIME_SLOTS } from '../../lib/constants.js'
 import {
   addDays,
   durationMinutes,

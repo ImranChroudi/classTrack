@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react'
 import { useAuthContext } from '../../lib/auth'
-import { ADMIN_NAV, ROLE_LABELS, STUDENT_NAV, TEACHER_NAV } from '../../lib/constants'
+import { ADMIN_NAV, ROLE_LABELS, STUDENT_NAV, TEACHER_NAV } from '../../lib/constants.js'
 import { cn, fmtDateTime } from '../../lib/utils'
 import { useAsync } from '../../lib/hooks'
 import {

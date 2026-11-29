@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAuthContext } from '../lib/auth'
-import { CLASS_COLORS, CLASS_TONE, DEPARTMENTS, LEVELS, ROOMS } from '../lib/constants'
+import { CLASS_COLORS, CLASS_TONE, DEPARTMENTS, LEVELS, ROOMS } from '../lib/constants.js'
 import { useToast } from './ui'
 import { Button, Field, Input, Modal, Select, Textarea } from './ui'
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { CalendarClock, CalendarX2, Clock, MapPin, Repeat } from 'lucide-react'
 import { useAuthContext } from '../lib/auth'
 import { useAsync } from '../lib/hooks'
-import { ROOMS } from '../lib/constants'
+import { ROOMS } from '../lib/constants.js'
 import { fmtDate, fmtTime } from '../lib/utils'
 import { Button, Field, Input, Modal, Notice, Select, Textarea, useToast } from './ui'
 

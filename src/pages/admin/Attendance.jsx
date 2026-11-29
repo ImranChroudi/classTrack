@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { useAuthContext } from '../../lib/auth'
 import { useAsync } from '../../lib/hooks'
-import { ATTENDANCE_THRESHOLD } from '../../lib/constants'
+import { ATTENDANCE_THRESHOLD } from '../../lib/constants.js'
 import { fmtDate, fmtTime, isNow } from '../../lib/utils'
 import {
   Badge,

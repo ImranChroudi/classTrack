@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { useAuthContext } from '../../lib/auth'
 import { useAsync, useDebounced } from '../../lib/hooks'
-import { ATTENDANCE_THRESHOLD, CLASS_TONE, DEPARTMENTS } from '../../lib/constants'
+import { ATTENDANCE_THRESHOLD, CLASS_TONE, DEPARTMENTS } from '../../lib/constants.js'
 import { ClassFormModal } from '../../components/Forms'
 import {
   Badge,

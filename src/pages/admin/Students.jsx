@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 import { useAuthContext } from '../../lib/auth'
 import { useAsync, useDebounced } from '../../lib/hooks'
-import { ATTENDANCE_THRESHOLD } from '../../lib/constants'
+import { ATTENDANCE_THRESHOLD } from '../../lib/constants.js'
 import { StudentDrawer } from '../../components/StudentDrawer'
 import {
   Avatar,

@@ -22,7 +22,7 @@ import {
   resolveTimetableRows,
   sampleExtraction,
 } from '../lib/aiImport'
-import { DAYS, ROOMS } from '../lib/constants'
+import { DAYS, ROOMS } from '../lib/constants.js'
 import { downloadTimetableTemplate } from '../lib/spreadsheet'
 import { fileSize, pluralize } from '../lib/utils'
 import {

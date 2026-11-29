@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { useAuthContext } from '../../lib/auth'
 import { useAsync, useDebounced } from '../../lib/hooks'
-import { DEPARTMENTS } from '../../lib/constants'
+import { DEPARTMENTS } from '../../lib/constants.js'
 import {
   Avatar,
   Badge,

@@ -26,7 +26,7 @@ import {
   X,
 } from 'lucide-react'
 import { cn, avatarTone, initials } from '../lib/utils'
-import { SESSION_STATUS_META, STATUS_META } from '../lib/constants'
+import { SESSION_STATUS_META, STATUS_META } from '../lib/constants.js'
 import { useBodyLock } from '../lib/hooks'
 
 /* ------------------------------------------------------------------ */

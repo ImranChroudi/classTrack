@@ -14,9 +14,9 @@ import {
 } from 'lucide-react'
 import { useAuthContext } from '../../lib/auth'
 import { useAsync } from '../../lib/hooks'
-import { ATTENDANCE_THRESHOLD } from '../../lib/constants'
+import { ATTENDANCE_THRESHOLD } from '../../lib/constants.js'
 import { fmtDate, fmtTime, fromNow } from '../../lib/utils'
-import { AreaChart, BarChart, ChartLegend } from '../../components/charts'
+import { AreaChart, BarChart, ChartLegend } from '../../components/charts.jsx'
 import {
   Avatar,
   Badge,
