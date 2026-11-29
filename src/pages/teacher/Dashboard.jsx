@@ -19,7 +19,7 @@ import {
 import { useAuthContext } from '../../lib/auth'
 import { useAsync, useNow } from '../../lib/hooks'
 import { fmtClock, fmtDate, fmtTime, fromNow, greeting, pct } from '../../lib/utils'
-import { AreaChart } from '../../components/charts.jsx'
+import { AreaChart } from '../../components/charts'
 import {
   Avatar,
   Badge,

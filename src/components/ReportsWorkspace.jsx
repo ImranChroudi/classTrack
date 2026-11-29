@@ -17,7 +17,7 @@ import { useAsync } from '../lib/hooks'
 import { ATTENDANCE_THRESHOLD } from '../lib/constants.js'
 import { exportReportExcel, exportReportPdf } from '../lib/exports'
 import { fmtDate, pct } from '../lib/utils'
-import { AreaChart, BarChart, ChartLegend, Donut } from './charts.jsx'
+import { AreaChart, BarChart, ChartLegend, Donut } from './charts'
 import {
   Badge,
   Button,

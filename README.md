@@ -245,7 +245,7 @@ src/
   index.css                   design system and all layout styles
   components/
     ui.jsx                    buttons, cards, tables, modals, toasts, states
-    charts.jsx                area, bar, donut and sparkline charts
+    charts                area, bar, donut and sparkline charts
     layout/                   app shell, sidebar, topbar, global search
     Forms.jsx                 class/module/student modals
     ImportWizard.jsx          Excel/CSV import with validation

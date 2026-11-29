@@ -18,7 +18,7 @@ import { useAuthContext } from '../../lib/auth'
 import { useAsync } from '../../lib/hooks'
 import { CLASS_TONE } from '../../lib/constants.js'
 import { fmtDate, fmtTime } from '../../lib/utils'
-import { AreaChart } from '../../components/charts.jsx'
+import { AreaChart } from '../../components/charts'
 import { ClassFormModal, ModuleFormModal, StudentFormModal } from '../../components/Forms'
 import { StudentDrawer } from '../../components/StudentDrawer'
 import {

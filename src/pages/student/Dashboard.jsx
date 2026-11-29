@@ -30,7 +30,7 @@ import {
   StatusBadge,
   TableSkeleton,
 } from '../../components/ui'
-import { Donut } from '../../components/charts.jsx'
+import { Donut } from '../../components/charts'
 
 export default function StudentDashboard() {
   const auth = useAuthContext()
