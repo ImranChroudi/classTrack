@@ -48,7 +48,6 @@ const SECTIONS = [
   { key: 'workspace', label: 'Workspace & data', icon: Database },
   { key: 'security', label: 'Security', icon: KeyRound },
 ]
-
 export function SettingsWorkspace({ role = 'teacher' }) {
   const auth = useAuthContext()
   const navigate = useNavigate()
