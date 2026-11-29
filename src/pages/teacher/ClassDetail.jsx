@@ -1,445 +1,511 @@
-import { useState } from 'react'
-import { Icon } from '../../components/Icons'
-import { Avatar, Badge, Button, Progress, RateCell, useToast } from '../../components/ui'
-import { ClassFormModal } from '../../components/ClassModuleForms'
-import { SessionStatusBadge } from '../../components/Layout'
-import { navigate } from '../../lib/navigation'
-import { Donut, LineChart } from '../../components/Charts'
+import { useMemo, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
-  sessionHistory,
-  teacherDistribution,
-  teacherTrend,
-  timetable,
-} from '../../data/mockData'
-import { useData } from '../../lib/data'
-import { formatPct, riskMeta } from '../../lib/utils'
-import { cn } from '../../lib/utils'
+  ArrowRight,
+  BookOpen,
+  CalendarDays,
+  CheckCircle2,
+  ClipboardCheck,
+  Layers,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  Users,
+  UsersRound,
+} from 'lucide-react'
+import { useAuthContext } from '../../lib/auth'
+import { useAsync } from '../../lib/hooks'
+import { CLASS_TONE } from '../../lib/constants'
+import { fmtDate, fmtTime } from '../../lib/utils'
+import { AreaChart } from '../../components/charts'
+import { ClassFormModal, ModuleFormModal, StudentFormModal } from '../../components/Forms'
+import { StudentDrawer } from '../../components/StudentDrawer'
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  CardBody,
+  CardHead,
+  ConfirmDialog,
+  DefinitionList,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  LinkButton,
+  PageHeader,
+  Progress,
+  SearchInput,
+  SessionStatusBadge,
+  Skeleton,
+  StatCard,
+  TableSkeleton,
+  useToast,
+} from '../../components/ui'
 
-export default function ClassDetail({ classId }) {
+const TABS = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'students', label: 'Students' },
+  { key: 'modules', label: 'Modules' },
+  { key: 'sessions', label: 'Sessions' },
+]
+
+export default function ClassDetail() {
+  const { classId } = useParams()
+  const auth = useAuthContext()
+  const navigate = useNavigate()
   const toast = useToast()
-  const { classes, students, modules, canEdit, saveClass } = useData()
-  const cls = classes.find((item) => item.id === classId)
+  const isAdmin = auth.profile?.role === 'admin'
+  const base = isAdmin ? '/admin' : '/teacher'
   const [tab, setTab] = useState('overview')
-  const [editOpen, setEditOpen] = useState(false)
-  const [editError, setEditError] = useState('')
+  const [studentQuery, setStudentQuery] = useState('')
+  const [classFormOpen, setClassFormOpen] = useState(false)
+  const [moduleFormOpen, setModuleFormOpen] = useState(false)
+  const [editingModule, setEditingModule] = useState(null)
+  const [deletingModule, setDeletingModule] = useState(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [studentFormOpen, setStudentFormOpen] = useState(false)
+  const [editingStudent, setEditingStudent] = useState(null)
+  const [drawerStudent, setDrawerStudent] = useState(null)
 
-  const handleSaveClass = async (input) => {
-    setEditError('')
+  const { data, loading, error, reload } = useAsync(
+    () => auth.backend.getClass(classId),
+    [classId, auth.backend, auth.profile?.id],
+  )
+
+  const teachers = useAsync(
+    () => (isAdmin ? auth.backend.listTeachers() : Promise.resolve([])),
+    [auth.backend, isAdmin],
+    { immediate: isAdmin, initialData: [] },
+  )
+
+  const klass = data?.klass
+  const roster = data?.roster ?? []
+  const modules = data?.modules ?? []
+  const sessions = data?.sessions ?? []
+  const trend = data?.trend ?? []
+
+  const atRisk = useMemo(
+    () => roster.filter((student) => student.sessions_count >= 3 && student.attendance_rate < 75),
+    [roster],
+  )
+
+  const filteredRoster = useMemo(() => {
+    const term = studentQuery.trim().toLowerCase()
+    if (!term) return roster
+    return roster.filter(
+      (student) =>
+        student.full_name.toLowerCase().includes(term) ||
+        student.student_number.toLowerCase().includes(term) ||
+        student.email.toLowerCase().includes(term),
+    )
+  }, [roster, studentQuery])
+
+  const moduleStats = useMemo(
+    () =>
+      modules.map((module) => {
+        const related = sessions.filter((session) => session.module_id === module.id && session.has_attendance)
+        const rate = related.length
+          ? Math.round(related.reduce((total, session) => total + session.attendance_rate, 0) / related.length)
+          : null
+        return { ...module, rate, recent: related.length }
+      }),
+    [modules, sessions],
+  )
+
+  const removeModule = async () => {
+    if (!deletingModule) return
+    setDeleteBusy(true)
     try {
-      await saveClass(input, cls.id)
-      toast({ title: 'Class updated', text: `${cls.code} settings were saved.` })
-    } catch (error) {
-      setEditError(error.message)
-      throw error
+      await auth.backend.deleteModule(deletingModule.id)
+      toast.success('Module removed', deletingModule.name)
+      setDeletingModule(null)
+      reload()
+    } catch (deleteError) {
+      toast.error('Could not remove module', deleteError.message)
+    } finally {
+      setDeleteBusy(false)
     }
   }
 
-  if (!cls) {
+  if (loading) {
     return (
-      <div className="card">
-        <div className="empty-state">
-          <div className="empty-state__icon">
-            <Icon name="book" size={22} />
-          </div>
-          <h3>Class not found</h3>
-          <p>This class may have been archived or removed.</p>
-          <Button className="mt-16" onClick={() => navigate('/teacher/classes')}>
-            Back to classes
-          </Button>
-        </div>
-      </div>
+      <>
+        <PageHeader title="Class details" subtitle="Loading roster and sessions…" />
+        <Skeleton style={{ height: 120, borderRadius: 16, marginBottom: 20 }} />
+        <div className="stat-grid mb-20">{[0, 1, 2, 3].map((key) => <Skeleton key={key} className="sk-card" />)}</div>
+        <Card><TableSkeleton rows={6} cols={4} /></Card>
+      </>
     )
   }
 
-  const roster = students.filter((student) => student.classId === cls.id)
-  const classModules = modules.filter((module) => (cls.moduleIds ?? []).includes(module.id))
-  const riskCount = roster.filter((student) => student.risk === 'at_risk' || student.risk === 'critical').length
-  const trend = teacherTrend.map((point, index) => ({
-    ...point,
-    value: Math.max(
-      70,
-      Math.min(100, point.value + ((cls.attendance ?? 92.4) - 92.4) + ((index % 3) - 1) * 0.4),
-    ),
-  }))
-  const classSchedule = timetable.filter((entry) => entry.classId === cls.id)
+  if (error) {
+    return (
+      <>
+        <PageHeader back={{ to: `${base}/classes`, label: 'Back to classes' }} title="Class details" />
+        <ErrorState title="Could not load this class" message={error.message} onRetry={reload} />
+      </>
+    )
+  }
+
+  if (!klass) {
+    return (
+      <Card>
+        <EmptyState icon={BookOpen} title="Class not found" description="It may have been archived or removed." action={<LinkButton to={`${base}/classes`} variant="primary">Back to classes</LinkButton>} />
+      </Card>
+    )
+  }
+
+  const tone = CLASS_TONE[klass.color] ?? CLASS_TONE.indigo
 
   return (
     <>
-      <div className="row row--between row--wrap" style={{ marginBottom: 16 }}>
-        <a className="card-link" href="#/teacher/classes">
-          <Icon name="arrowLeft" size={13} /> All classes
-        </a>
-        <div className="row" style={{ gap: 8 }}>
-          <Button
-            icon="edit"
-            size="sm"
-            disabled={!canEdit}
-            onClick={() => setEditOpen(true)}
-          >
-            Edit class
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            icon="play"
-            onClick={() => navigate('/teacher/attendance')}
-          >
-            Start session
-          </Button>
-        </div>
+      <PageHeader
+        back={{ to: `${base}/classes`, label: 'Back to classes' }}
+        eyebrow={`${klass.department} · ${klass.level}`}
+        title={klass.name}
+        subtitle={`${klass.students_count} students · ${klass.modules_count} modules · ${klass.academic_year ?? '2026–2027'}`}
+        actions={
+          <>
+            <Button variant="secondary" icon={Pencil} size="sm" onClick={() => setClassFormOpen(true)}>Edit class</Button>
+            <LinkButton to={`${base}/timetable?class=${klass.id}`} variant="secondary" icon={CalendarDays} size="sm">Timetable</LinkButton>
+            <Button variant="primary" icon={Plus} size="sm" onClick={() => { setEditingModule(null); setModuleFormOpen(true) }}>Add module</Button>
+          </>
+        }
+      />
+
+      <div className="stat-grid mb-20">
+        <StatCard label="Students" value={klass.students_count} icon={Users} foot={`${klass.status === 'active' ? 'Active' : 'Archived'} class`} />
+        <StatCard label="Attendance rate" value={klass.attendance_rate} unit="%" icon={CheckCircle2} tone="green" foot={`${klass.completed_sessions} completed sessions`} />
+        <StatCard label="Modules" value={klass.modules_count} icon={BookOpen} tone="blue" foot={`${sessions.length} recent sessions`} />
+        <StatCard label="At-risk students" value={atRisk.length} icon={UsersRound} tone="rose" foot="below 75% attendance" />
       </div>
 
-      <section className="class-detail-hero" style={{ '--class-color': cls.color }}>
-        <div className="row" style={{ gap: 8 }}>
-          <span
-            className="class-code"
-            style={{ background: 'rgba(255,255,255,0.1)', color: '#93C5FD', border: '1px solid rgba(147,197,253,0.25)' }}
-          >
-            {cls.code}
-          </span>
-          <span className="badge" style={{ background: 'rgba(34,197,94,0.14)', color: '#86EFAC', border: '1px solid rgba(134,239,172,0.3)' }}>
-            <span className="badge__dot" /> Active
-          </span>
-          <span className="tiny" style={{ color: '#64748B' }}>{cls.term}</span>
-        </div>
-        <h1>{cls.title}</h1>
-        <p style={{ color: '#94A3B8', fontSize: 12.5, marginTop: 6, maxWidth: 640 }}>{cls.description}</p>
-        <div className="class-detail-hero__meta">
-          <span>
-            <Icon name="calendar" size={13} /> {cls.schedule}
-          </span>
-          <span>
-            <Icon name="mapPin" size={13} /> Room {cls.room}
-          </span>
-          <span>
-            <Icon name="user" size={13} /> {cls.teacher}
-          </span>
-        </div>
-
-        <div className="class-detail-stats">
-          <div className="class-detail-stat">
-            <div className="class-detail-stat__label">Students</div>
-            <div className="class-detail-stat__value">{cls.students}</div>
-          </div>
-          <div className="class-detail-stat">
-            <div className="class-detail-stat__label">Attendance</div>
-            <div className="class-detail-stat__value">{formatPct(cls.attendance)}</div>
-          </div>
-          <div className="class-detail-stat">
-            <div className="class-detail-stat__label">Sessions held</div>
-            <div className="class-detail-stat__value">{cls.sessions}</div>
-          </div>
-          <div className="class-detail-stat">
-            <div className="class-detail-stat__label">At risk</div>
-            <div className="class-detail-stat__value" style={{ color: riskCount > 0 ? '#FCA5A5' : '#fff' }}>
-              {riskCount}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div className="tabs mt-20">
-        {[
-          ['overview', 'Overview', null],
-          ['students', 'Students', cls.students],
-          ['sessions', 'Sessions', cls.sessions],
-        ].map(([key, label, count]) => (
+      <div className="tabs mb-20">
+        {TABS.map((item) => (
           <button
-            key={key}
+            key={item.key}
             type="button"
-            className={cn('tab', tab === key && 'is-active')}
-            onClick={() => setTab(key)}
+            className={`tab ${tab === item.key ? 'active' : ''}`}
+            onClick={() => setTab(item.key)}
           >
-            {label}
-            {count !== null && <span className="tab__count">{count}</span>}
+            {item.label}
+            {item.key === 'students' ? <span className="tab-count">{roster.length}</span> : null}
+            {item.key === 'modules' ? <span className="tab-count">{modules.length}</span> : null}
           </button>
         ))}
       </div>
 
-      {tab === 'overview' && (
+      {tab === 'overview' ? (
         <>
-          <div className="grid grid-2-1 mt-20">
-            <section className="card">
-              <div className="card__header">
-                <div>
-                  <h3 className="card__title">Attendance trend</h3>
-                  <p className="card__sub">{cls.code} · last 9 weeks</p>
-                </div>
-                <Badge tone={cls.attendance >= 90 ? 'green' : 'amber'} dot>
-                  {cls.attendance >= 90 ? 'On track' : 'Monitor'}
-                </Badge>
-              </div>
-              <div className="card__body" style={{ paddingTop: 12 }}>
-                <LineChart data={trend} reference={{ value: 90, label: 'Target 90%' }} />
-              </div>
-            </section>
-
-            <section className="card">
-              <div className="card__header">
-                <div>
-                  <h3 className="card__title">Status breakdown</h3>
-                  <p className="card__sub">{cls.sessions} sessions · this term</p>
-                </div>
-              </div>
-              <div className="card__body">
-                <div className="donut-wrap" style={{ justifyContent: 'center' }}>
-                  <Donut
-                    data={teacherDistribution}
-                    size={140}
-                    thickness={18}
-                    centerValue={formatPct(cls.attendance)}
-                    centerLabel="Attendance"
-                  />
-                </div>
-                <div className="legend-list mt-16">
-                  {teacherDistribution.map((item) => (
-                    <div className="legend-row" key={item.label}>
-                      <span className="legend-dot" style={{ background: item.color }} />
-                      <span className="legend-row__label">{item.label}</span>
-                      <span className="legend-row__value">{item.value}%</span>
+          <div className="grid grid-sidebar mb-20">
+            <Card>
+              <CardHead title="Attendance trend" description="Weekly rate for this class" actions={<Badge tone="primary" style={{ background: tone.bg, color: tone.fg, borderColor: tone.border }}>{klass.code}</Badge>} />
+              <CardBody>
+                {trend.length ? (
+                  <>
+                    <div className="row gap-16 mb-8" style={{ alignItems: 'baseline' }}>
+                      <span style={{ fontSize: 28, fontWeight: 680, letterSpacing: '-0.04em' }}>{klass.attendance_rate}%</span>
+                      <span className="small muted">overall · {klass.absent} absences · {klass.late} late marks</span>
                     </div>
-                  ))}
-                </div>
-              </div>
-            </section>
+                    <AreaChart data={trend} height={190} color={tone.fg} />
+                  </>
+                ) : (
+                  <EmptyState small icon={ClipboardCheck} title="No trend yet" description="Complete a session to start the trend." />
+                )}
+              </CardBody>
+            </Card>
+
+            <Card>
+              <CardHead title="Class details" />
+              <CardBody>
+                <DefinitionList
+                  items={[
+                    { label: 'Code', value: <span className="mono strong">{klass.code}</span> },
+                    { label: 'Teacher', value: klass.teacher_name },
+                    { label: 'Department', value: klass.department },
+                    { label: 'Level', value: klass.level },
+                    { label: 'Default room', value: klass.room ?? '—' },
+                    { label: 'Academic year', value: klass.academic_year ?? '2026–2027' },
+                  ]}
+                />
+              </CardBody>
+            </Card>
           </div>
 
-          <div className="grid grid-2 mt-20">
-            <section className="card">
-              <div className="card__header card__header--bordered">
-                <div>
-                  <h3 className="card__title">Weekly schedule</h3>
-                  <p className="card__sub">Recurring sessions this term</p>
-                </div>
-                <Button variant="ghost" size="sm" iconRight="arrowRight" onClick={() => navigate('/teacher/timetable')}>
-                  Timetable
-                </Button>
-              </div>
-              <div className="card__body">
-                <div className="session-list">
-                  {classSchedule.map((entry) => (
-                    <div className="session-item" key={entry.id}>
-                      <div className="session-time">
-                        {entry.start}
-                        <span>{entry.end}</span>
+          <div className="grid grid-even">
+            <Card>
+              <CardHead title="Module performance" description="Average rate across recent sessions" />
+              {moduleStats.length ? (
+                <CardBody className="stack gap-14">
+                  {moduleStats.map((module) => (
+                    <div key={module.id}>
+                      <div className="row between mb-4">
+                        <span className="small strong">{module.name}</span>
+                        <span className="small tabular" style={{ color: module.rate == null ? 'var(--muted-2)' : module.rate >= 75 ? 'var(--emerald-700)' : 'var(--rose-700)' }}>
+                          {module.rate == null ? 'No data' : `${module.rate}%`}
+                        </span>
                       </div>
-                      <div className="session-item__main">
-                        <div className="session-item__title">{entry.day} session</div>
-                        <div className="session-item__meta">
-                          <span>
-                            <Icon name="mapPin" size={11} /> {entry.room}
-                          </span>
-                          <span>{cls.students} students</span>
-                        </div>
-                      </div>
-                      <Badge tone="blue">Weekly</Badge>
+                      <Progress value={module.rate ?? 0} tone={(module.rate ?? 0) >= 75 ? 'green' : 'rose'} label={module.name} />
                     </div>
                   ))}
-                  {classSchedule.length === 0 && (
-                    <div className="tiny muted">No recurring sessions configured.</div>
-                  )}
-                </div>
-              </div>
-              <div className="card__footer">
-                <span className="tiny muted">Modules: {classModules.length ? classModules.map((module) => module.code).join(', ') : 'none assigned'}</span>
-                <a className="card-link" href="#/teacher/attendance">
-                  Start attendance <Icon name="arrowRight" size={12} />
-                </a>
-              </div>
-            </section>
+                </CardBody>
+              ) : (
+                <EmptyState small icon={BookOpen} title="No modules" description="Add modules so sessions can be scheduled." />
+              )}
+            </Card>
 
-            <section className="card">
-              <div className="card__header card__header--bordered">
-                <div>
-                  <h3 className="card__title">Students needing attention</h3>
-                  <p className="card__sub">Below 75% attendance in this class</p>
-                </div>
-                <Badge tone={riskCount > 0 ? 'red' : 'green'}>{riskCount}</Badge>
-              </div>
-              <div className="card__body" style={{ paddingTop: 8, paddingBottom: 8 }}>
-                <div className="risk-list">
-                  {roster
-                    .filter((student) => student.risk === 'at_risk' || student.risk === 'critical')
-                    .slice(0, 4)
-                    .map((student) => (
-                      <div className="risk-item" key={student.id}>
-                        <Avatar name={student.name} size="sm" color={student.color} />
-                        <div className="risk-item__meta">
-                          <div className="risk-item__name">{student.name}</div>
-                          <div className="risk-item__sub">{student.absences} absences · {student.late} late</div>
-                        </div>
-                        <span className="risk-item__rate">{formatPct(student.attendance)}</span>
-                      </div>
-                    ))}
-                  {riskCount === 0 && (
-                    <div className="tiny muted" style={{ padding: '10px 0' }}>
-                      All students are above the attendance threshold. Nice work.
+            <Card>
+              <CardHead title="Recent sessions" actions={<Button variant="ghost" size="sm" onClick={() => setTab('sessions')}>View all</Button>} />
+              {sessions.length ? (
+                <div className="list">
+                  {sessions.slice(0, 5).map((session) => (
+                    <div key={session.id} className="list-item">
+                      <span className="date-block">
+                        <span className="db-day">{fmtDate(session.starts_at, 'd')}</span>
+                        <span className="db-month">{fmtDate(session.starts_at, 'MMM')}</span>
+                      </span>
+                      <span className="li-main">
+                        <span className="li-title">{session.module_name}</span>
+                        <span className="li-sub">{fmtTime(session.starts_at)} · {session.room}</span>
+                      </span>
+                      <SessionStatusBadge status={session.status} />
                     </div>
-                  )}
+                  ))}
                 </div>
-              </div>
-              <div className="card__footer">
-                <span className="tiny muted">Threshold: 75%</span>
-                <button
-                  type="button"
-                  className="card-link"
-                  style={{ border: 0, background: 'none' }}
-                  onClick={() => setTab('students')}
-                >
-                  View roster <Icon name="arrowRight" size={12} />
-                </button>
-              </div>
-            </section>
+              ) : (
+                <EmptyState small icon={CalendarDays} title="No sessions" description="Build the timetable for this class." action={<LinkButton to={`${base}/timetable?class=${klass.id}`} size="sm" variant="secondary">Open timetable</LinkButton>} />
+              )}
+            </Card>
           </div>
         </>
-      )}
+      ) : null}
 
-      {tab === 'students' && (
-        <section className="card mt-20">
-          <div className="card__header card__header--bordered">
-            <div>
-              <h3 className="card__title">Class roster</h3>
-              <p className="card__sub">{roster.length} students · {cls.program ?? 'Computer Science'}</p>
-            </div>
-            <Button
-              size="sm"
-              icon="upload"
-              onClick={() => toast({ type: 'info', title: 'Roster import', text: 'Open Students → Import to upload a file.' })}
-            >
-              Import
-            </Button>
+      {tab === 'students' ? (
+        <Card>
+          <div className="table-toolbar">
+            <SearchInput value={studentQuery} onChange={setStudentQuery} placeholder="Search roster…" className="grow" />
+            <Button variant="secondary" size="sm" icon={UsersRound} onClick={() => navigate(`/teacher/students?import=1&class=${klass.id}`)}>Import</Button>
+            <Button variant="primary" size="sm" icon={Plus} onClick={() => { setEditingStudent(null); setStudentFormOpen(true) }}>Add student</Button>
           </div>
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Student</th>
-                  <th>Student ID</th>
-                  <th>Attendance</th>
-                  <th>Absences</th>
-                  <th>Status</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {roster.slice(0, 12).map((student) => (
-                  <tr key={student.id}>
-                    <td>
-                      <div className="user-cell">
-                        <Avatar name={student.name} size="sm" color={student.color} />
-                        <div>
-                          <div className="user-cell__name">{student.name}</div>
-                          <div className="user-cell__sub">{student.email}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="mono cell-muted">{student.number}</td>
-                    <td><RateCell value={student.attendance} /></td>
-                    <td>{student.absences}</td>
-                    <td>
-                      <Badge tone={riskMeta[student.risk].tone} dot>
-                        {riskMeta[student.risk].label}
-                      </Badge>
-                    </td>
-                    <td>
-                      <div className="table-actions">
-                        <IconButtonView />
-                      </div>
-                    </td>
+          {filteredRoster.length ? (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Student</th>
+                    <th>Attendance</th>
+                    <th className="num">Absences</th>
+                    <th className="num">Late</th>
+                    <th>Status</th>
+                    <th aria-label="Actions" />
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="table-footer">
-            <span>Showing {Math.min(12, roster.length)} of {cls.students} students</span>
-            <a className="card-link" href="#/teacher/students">
-              Open full roster <Icon name="arrowRight" size={12} />
-            </a>
-          </div>
-        </section>
-      )}
-
-      {editError && <p className="form-error mt-16"><Icon name="alertCircle" size={13} /> {editError}</p>}
-
-      {tab === 'sessions' && (
-        <section className="card mt-20">
-          <div className="card__header card__header--bordered">
-            <div>
-              <h3 className="card__title">Session history</h3>
-              <p className="card__sub">Recent sessions and attendance outcomes</p>
-            </div>
-            <Button size="sm" icon="plus" variant="primary" onClick={() => navigate('/teacher/attendance')}>
-              New session
-            </Button>
-          </div>
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Time</th>
-                  <th>Present</th>
-                  <th>Late</th>
-                  <th>Absent</th>
-                  <th>Rate</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sessionHistory.map((session) => (
-                  <tr key={session.id}>
-                    <td className="cell-strong">{session.date}</td>
-                    <td className="cell-muted">{session.time}</td>
-                    <td>{session.present}</td>
-                    <td>{session.late}</td>
-                    <td>{session.absent}</td>
-                    <td>
-                      {session.rate === null ? (
-                        <span className="muted">—</span>
-                      ) : (
-                        <div className="row" style={{ gap: 8 }}>
-                          <Progress value={session.rate} tone={session.rate >= 90 ? 'green' : 'amber'} style={{ width: 56 }} />
-                          <span className="strong">{session.rate}%</span>
+                </thead>
+                <tbody>
+                  {filteredRoster.map((student) => (
+                    <tr key={student.id}>
+                      <td>
+                        <button type="button" className="cell-person" style={{ border: 0, background: 'none', padding: 0, textAlign: 'left' }} onClick={() => setDrawerStudent(student.id)}>
+                          <Avatar name={student.full_name} size="sm" />
+                          <span>
+                            <span className="cp-name" style={{ display: 'block' }}>{student.full_name}</span>
+                            <span className="cp-sub">{student.student_number}</span>
+                          </span>
+                        </button>
+                      </td>
+                      <td style={{ width: 160 }}>
+                        <div className="meter-row">
+                          <Progress value={student.attendance_rate} tone={student.attendance_rate >= 75 ? 'green' : 'rose'} label={`${student.full_name} attendance`} />
+                          <span className="meter-val" style={{ color: student.attendance_rate >= 75 ? 'var(--emerald-700)' : 'var(--rose-700)' }}>{student.attendance_rate}%</span>
                         </div>
-                      )}
-                    </td>
-                    <td>
-                      <SessionStatusBadge status={session.status} />
-                      {session.note && <div className="cell-muted mt-4">{session.note}</div>}
-                    </td>
+                      </td>
+                      <td className="num">{student.absent}</td>
+                      <td className="num">{student.late}</td>
+                      <td><Badge tone={student.status === 'active' ? 'success' : 'neutral'}>{student.status === 'active' ? 'Active' : 'Suspended'}</Badge></td>
+                      <td>
+                        <div className="actions">
+                          <IconButton label={`Edit ${student.full_name}`} icon={Pencil} onClick={() => { setEditingStudent(student); setStudentFormOpen(true) }} />
+                          <IconButton label={`View ${student.full_name}`} icon={ArrowRight} onClick={() => setDrawerStudent(student.id)} />
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState
+              icon={studentQuery ? Search : Users}
+              title={studentQuery ? 'No students match' : 'This roster is empty'}
+              description={studentQuery ? 'Try a different name or student number.' : 'Add students manually or import an Excel/CSV list.'}
+              action={<Button variant="primary" size="sm" icon={Plus} onClick={() => { setEditingStudent(null); setStudentFormOpen(true) }}>Add student</Button>}
+            />
+          )}
+        </Card>
+      ) : null}
+
+      {tab === 'modules' ? (
+        <Card>
+          <div className="table-toolbar">
+            <div className="grow">
+              <h3>Modules</h3>
+              <div className="small muted">Credits, hours and teacher assignment.</div>
+            </div>
+            <Button variant="primary" size="sm" icon={Plus} onClick={() => { setEditingModule(null); setModuleFormOpen(true) }}>Add module</Button>
+          </div>
+          {modules.length ? (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Module</th>
+                    <th>Teacher</th>
+                    <th className="num">Credits</th>
+                    <th className="num">Hours</th>
+                    <th>Recent rate</th>
+                    <th aria-label="Actions" />
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="table-footer">
-            <span>{cls.sessions} sessions held this term</span>
-            <span className="tiny muted">Cancelled sessions excluded from attendance rate</span>
-          </div>
-        </section>
-      )}
+                </thead>
+                <tbody>
+                  {moduleStats.map((module) => (
+                    <tr key={module.id}>
+                      <td>
+                        <div className="cell-strong">{module.name}</div>
+                        <div className="cell-sub mono">{module.code}</div>
+                      </td>
+                      <td>{module.teacher_name}</td>
+                      <td className="num">{module.credits}</td>
+                      <td className="num">{module.hours}</td>
+                      <td style={{ width: 140 }}>
+                        {module.rate == null ? (
+                          <span className="xs muted">No sessions</span>
+                        ) : (
+                          <div className="meter-row">
+                            <Progress value={module.rate} tone={module.rate >= 75 ? 'green' : 'rose'} />
+                            <span className="meter-val">{module.rate}%</span>
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        <div className="actions">
+                          <IconButton label={`Edit ${module.name}`} icon={Pencil} onClick={() => { setEditingModule(module); setModuleFormOpen(true) }} />
+                          <IconButton label={`Delete ${module.name}`} icon={Trash2} onClick={() => setDeletingModule(module)} />
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState icon={Layers} title="No modules yet" description="Modules connect sessions, attendance and reports." action={<Button variant="primary" size="sm" icon={Plus} onClick={() => setModuleFormOpen(true)}>Add module</Button>} />
+          )}
+        </Card>
+      ) : null}
+
+      {tab === 'sessions' ? (
+        <Card>
+          <CardHead title="Recent sessions" description="The 12 most recent sessions for this class" actions={<LinkButton to={`${base}/timetable?class=${klass.id}`} size="sm" variant="secondary" icon={CalendarDays}>Timetable</LinkButton>} />
+          {sessions.length ? (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Module</th>
+                    <th>Room</th>
+                    <th>Status</th>
+                    <th className="num">Attendance</th>
+                    <th aria-label="Actions" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {sessions.map((session) => (
+                    <tr key={session.id}>
+                      <td>
+                        <div className="cell-strong">{fmtDate(session.starts_at, 'EEE d MMM')}</div>
+                        <div className="cell-sub">{fmtTime(session.starts_at)} – {fmtTime(session.ends_at)}</div>
+                      </td>
+                      <td>{session.module_name}</td>
+                      <td>{session.room ?? '—'}</td>
+                      <td><SessionStatusBadge status={session.status} /></td>
+                      <td className="num">{session.has_attendance ? `${session.attendance_rate}%` : '—'}</td>
+                      <td>
+                        <div className="actions">
+                          <Link
+                            to={isAdmin ? `/admin/attendance?session=${session.id}` : `/teacher/attendance/${session.id}`}
+                            className="btn btn-secondary btn-sm"
+                          >
+                            {isAdmin ? 'View' : 'Open'}
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState icon={CalendarDays} title="No sessions" description="Sessions appear once the weekly timetable is published." />
+          )}
+        </Card>
+      ) : null}
 
       <ClassFormModal
-        key={`${cls?.id ?? 'new'}-${editOpen ? 'open' : 'closed'}`}
-        open={editOpen}
-        onClose={() => setEditOpen(false)}
-        cls={cls}
-        onSave={handleSaveClass}
+        open={classFormOpen}
+        onClose={() => setClassFormOpen(false)}
+        initial={klass}
+        classId={klass.id}
+        teachers={isAdmin ? teachers.data : null}
+        onSaved={reload}
+      />
+
+      <ModuleFormModal
+        open={moduleFormOpen}
+        onClose={() => setModuleFormOpen(false)}
+        classId={klass.id}
+        initial={editingModule}
+        moduleId={editingModule?.id}
+        teachers={isAdmin ? teachers.data : null}
+        onSaved={reload}
+      />
+
+      <StudentFormModal
+        open={studentFormOpen}
+        onClose={() => setStudentFormOpen(false)}
+        initial={editingStudent}
+        studentId={editingStudent?.id}
+        classes={[klass]}
+        defaultClassId={klass.id}
+        onSaved={reload}
+      />
+
+      <StudentDrawer
+        studentId={drawerStudent}
+        open={Boolean(drawerStudent)}
+        onClose={() => setDrawerStudent(null)}
+        onEdit={(student) => {
+          setDrawerStudent(null)
+          setEditingStudent(student)
+          setStudentFormOpen(true)
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deletingModule)}
+        onClose={() => setDeletingModule(null)}
+        onConfirm={removeModule}
+        loading={deleteBusy}
+        title="Delete this module?"
+        description={
+          deletingModule
+            ? `${deletingModule.name} will be removed from ${klass.code}. Modules with existing sessions cannot be deleted.`
+            : ''
+        }
+        confirmLabel="Delete module"
+        icon={Trash2}
       />
     </>
-  )
-}
-
-function IconButtonView() {
-  return (
-    <a
-      href="#/teacher/students"
-      className="icon-btn"
-      aria-label="View student"
-      style={{ width: 30, height: 30 }}
-    >
-      <Icon name="chevronRight" size={15} />
-    </a>
   )
 }

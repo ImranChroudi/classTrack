@@ -1,126 +1,285 @@
 # ClassTrack
 
-React + Vite attendance platform. Product docs live in [`docs/`](./docs), and the Supabase/PostgreSQL implementation lives in [`supabase/`](./supabase).
+A production-shaped attendance platform for Moroccan universities. Teachers run their classes, timetable and live registers; administrators monitor the whole institution; students follow their own attendance and check in with a QR code.
 
-## Database
-
-- Design and RLS model: [`docs/04-database-design.md`](./docs/04-database-design.md)
-- Migrations: [`supabase/migrations/`](./supabase/migrations)
-- Local fixtures: [`supabase/seed.sql`](./supabase/seed.sql)
-
-Run locally with `supabase start && supabase db reset`. Do not apply `seed.sql` to production.
-
-## Authentication (Clerk) and profile sync
-
-Clerk owns authentication; Supabase stores the ClassTrack profile. The project uses Clerk's **native Supabase integration** (the `supabase` JWT template is deprecated).
-
-1. Set `VITE_CLERK_PUBLISHABLE_KEY` in `.env`.
-2. Configure the Clerk application `app_3Mf74mvIHIvvV9q1eRX3AG50Idb` (or your own) in Clerk Dashboard.
-3. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (or `VITE_SUPABASE_ANON_KEY`) in `.env`/`.env.local`, and apply migrations `0001`–`0009` in order.
-4. In Clerk Dashboard, open **Supabase integration** (`https://dashboard.clerk.com/setup/supabase`), choose the configuration, and select **Activate Supabase integration**. Copy the **Clerk domain**.
-5. In Supabase Dashboard → **Authentication → Sign In / Providers → Add provider → Clerk**, paste the Clerk domain.
-
-No JWT template or shared JWT secret is required. The frontend calls `session.getToken()` and Supabase validates the Clerk session token as a third-party auth provider.
-
-On every sign-in/sign-up the app also calls `rpc_sync_clerk_profile()` as an idempotent fallback. It:
-
-- links the Clerk user to an existing profile with the same email (pre-provisioned teacher/admin), or creates a new UUID-keyed profile with `clerk_id = user.id`;
-- refreshes name/email/status when the token contains those claims;
-- creates a student roster row for new `student` accounts;
-- returns the database profile, which becomes the authoritative role/status for navigation and permissions.
-
-The production path for profile creation is the Clerk webhook below. If Supabase or the Clerk provider is not configured, the app falls back to Clerk metadata in a clearly labelled local demo workspace instead of crashing.
-
-### Teacher and administrator login
-
-Both roles use the normal sign-in form and are routed to `/teacher/dashboard` or `/admin/dashboard` automatically. Their role is **never** taken from the signup form or client-writable metadata. An administrator must set signed Clerk `publicMetadata` on the user, for example:
-
-```json
-{ "role": "teacher", "institution_id": "11111111-1111-4111-8111-111111111111" }
-```
-
-```json
-{ "role": "admin", "institution_id": "11111111-1111-4111-8111-111111111111" }
-```
-
-Optional `"status": "suspended"` or `"status": "invited"` blocks access; omitting it activates the account. With multiple active institutions, `institution_id` is required. Public signup defaults to student; a requested teacher account is created as `invited` until an administrator activates it.
-
-## Clerk webhooks (recommended production sync)
-
-The React app can sync a profile on sign-in through `rpc_sync_clerk_profile()`, but the production source of truth should be a Clerk webhook. A Supabase Edge Function is included at `supabase/functions/clerk-webhook`.
-
-### Deploy the Edge Function
-
-```bash
-supabase functions deploy clerk-webhook
-```
-
-Set these secrets on the Supabase project (never in frontend code):
-
-```bash
-supabase secrets set CLERK_WEBHOOK_SECRET=whsec_...
-supabase secrets set SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-supabase secrets set SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVICE_ROLE_KEY
-```
-
-`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are automatically available to Edge Functions in hosted Supabase, but setting them explicitly is safe.
-
-### Configure Clerk
-
-1. Clerk Dashboard → **Webhooks** → **Add Endpoint**.
-2. Endpoint URL: `https://YOUR_PROJECT.supabase.co/functions/v1/clerk-webhook`
-3. Subscribe to `user.created`, `user.updated`, and `user.deleted`.
-4. Copy the **Signing Secret** (`whsec_...`) into `CLERK_WEBHOOK_SECRET`.
-5. In Clerk, set `publicMetadata` on teacher/admin users:
-
-```json
-{ "role": "teacher", "institution_id": "11111111-1111-4111-8111-111111111111" }
-```
-
-```json
-{ "role": "admin", "institution_id": "11111111-1111-4111-8111-111111111111" }
-```
-
-The function verifies the Svix signature, then upserts `public.profiles` by `clerk_id`. It links an existing profile with the same email when present, creates a student roster row for `student` accounts, and soft-deletes on `user.deleted`.
-
-## Supabase database sync
-
-Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env.local` (ignored by Git). Both are optional: when absent, the app runs in a clearly labelled local demo workspace and does not crash.
-
-The workspace RPCs resolve the caller through `public.profiles.clerk_id` and re-check role, institution and ownership on every write. A Supabase Auth session is used only when no Clerk session is active, so a stale session cannot override the current user. Before enabling registration on a fresh database, provision one active institution and at least one active term and teacher. Add your app origin to Supabase's allowed redirect URLs for password recovery.
-
-## Class, module and student management
-
-Teacher/admin accounts can create, edit and archive classes and modules, add/edit/remove students manually, and import rosters with confirmation. The Students page supports search, class/status filters, sorting, pagination, bulk selection and CSV export. Removing a class reassigns its active students to another active class or drops their enrolment; removing a module archives it without touching sessions or attendance. Class meeting days/times are stored on the class; they do not yet generate scheduled session occurrences (the Timetable page still uses fixtures).
-
-### Excel/CSV import
-
-The import wizard runs entirely in the browser until the final confirmation:
-
-1. **Upload** an `.xlsx` or `.csv` roster (5 MB / 500 rows maximum).
-2. **Map columns** to student fields; the wizard auto-detects common English/French headers and lets you choose a default class.
-3. **Validate & preview** rows. Missing fields, malformed emails/IDs, duplicates inside the file and duplicates in the existing roster are flagged; cells can be corrected and rows excluded.
-4. **Confirm & save** writes the selected rows. Nothing is persisted before this step.
-
-Import logic lives in `src/lib/spreadsheet.js` and `src/lib/validation.js`; the shared workspace/data access layer is `src/lib/data.jsx`.
-
-If a valid Supabase/Clerk token is available, changes go through the RPCs in `supabase/migrations/20261126000007_workspace_rpc.sql`, which re-check role, institution and ownership before committing the whole batch atomically. Otherwise the app uses a per-user, versioned local browser workspace so the workflows remain usable in demo/dev mode; the current storage mode is shown in the app header.
+Built with **React 19 + Vite**, **Supabase (PostgreSQL)** and **Clerk** authentication.
 
 ---
 
-# React + Vite
+## Feature highlights
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+### Teacher workspace
+- Dashboard with the live/current session detected from the timetable, weekly stats, upcoming sessions, at-risk students and recent activity.
+- Classes and modules CRUD, class detail with roster, modules, sessions and trend.
+- Student directory with search, class/status/risk filters, manual add, edit, Excel/CSV import and student history drawer.
+- Weekly timetable with manual slot creation, image/PDF AI extraction into an editable preview, prompt/paste fallback and confirmation before saving.
+- Attendance register with search, Present / Absent / Late / Excused statuses, per-student comments, live counter, session timer, manual mode, dynamic QR check-in and optional facial-recognition placeholder.
+- Schedule changes: cancel, postpone or reschedule a session with a reason; history is preserved and reflected on the dashboard.
+- Reports with rates, absence/lateness breakdowns, class/module/student tables, date/class/module filters, PDF and Excel export.
+- Notifications and role-aware settings.
 
-Currently, two official plugins are available:
+### Administrator workspace
+- Institution overview with attendance rate, student/teacher/class counts, trend, departments, teacher performance, at-risk students and recent sessions.
+- Teacher management: invite, edit, suspend/reactivate.
+- Institution-wide students, classes and attendance monitoring.
+- Global reports with teacher/class/module/date filters and exports.
+- Institution settings: attendance threshold, late grace period, QR rotation, email alerts and digest.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+### Student workspace
+- Personal attendance rate, status breakdown, session history and module-by-module progress.
+- Upcoming sessions from the class timetable.
+- QR check-in page: scan the teacher's live code or type the 8-character code, confirm with the student number, and see the result instantly.
 
-## React Compiler
+### Public check-in
+- `/check-in?token=...` works without signing in. Codes expire, are scoped to one session, and mark the student late after the institution's grace period.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+---
 
-## Expanding the Oxlint configuration
+## Tech stack
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+| Layer | Choice |
+| --- | --- |
+| UI | React 19, React Router 7, Lucide icons, custom CSS design system |
+| Build | Vite 8 |
+| Auth | Clerk (`@clerk/react`) |
+| Database | Supabase Postgres, RPCs, RLS, views |
+| Charts | Custom SVG components |
+| Imports | `read-excel-file`, `xlsx`, Papa-style CSV parsing in `src/lib/spreadsheet.js` |
+| Exports | `jspdf`, `jspdf-autotable`, `xlsx` |
+| QR | `qrcode` (generate), `jsqr` (scan) |
+| Dates | `date-fns` |
+
+---
+
+## Getting started
+
+Requirements: **Node 20+** and npm.
+
+```bash
+npm install
+npm run dev
+```
+
+### 1. Try the local demo first (no backend required)
+
+The fastest way to explore every screen:
+
+```bash
+VITE_DEMO_AUTH=true npm run dev
+```
+
+Or create `.env.local`:
+
+```dotenv
+VITE_DEMO_AUTH=true
+```
+
+In demo mode Clerk is bypassed and all data lives in `localStorage` under `classtrack.demo.v2`. The first screen lets you choose Teacher, Administrator or Student. A deterministic ISSA Casablanca dataset is generated relative to the current week, including a live session so the teacher dashboard always has something to start.
+
+> Demo mode is clearly labelled in the app header. Reset it from **Settings → Demo workspace**.
+
+### 2. Connect Supabase and Clerk
+
+Create `.env.local`:
+
+```dotenv
+VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+VITE_CLERK_PUBLISHABLE_KEY=pk_test_...
+```
+
+Then:
+
+1. Apply [`supabase/migrations/0001_classtrack_v2.sql`](./supabase/migrations/0001_classtrack_v2.sql) in the Supabase SQL editor.
+2. Apply [`supabase/seed.sql`](./supabase/seed.sql) in the same editor.
+3. Activate the Clerk → Supabase native integration (below).
+4. `npm run dev` and sign in.
+
+> The migration starts with `drop schema public cascade; create schema public;` because ClassTrack v2 replaces the previous schema. Run it on a fresh project or a project whose public schema you are happy to reset.
+
+#### Clerk native Supabase integration
+
+1. In the Clerk Dashboard open **Supabase** (`https://dashboard.clerk.com/setup/supabase`) and activate the integration. Copy the Clerk domain.
+2. In Supabase Dashboard → **Authentication → Sign In / Providers → Add provider → Clerk**, paste the Clerk domain.
+3. Keep the Clerk **publishable key** in `VITE_CLERK_PUBLISHABLE_KEY`. No JWT template or shared secret is needed.
+
+The frontend calls `getToken()` on every Supabase request. Supabase validates the Clerk session token, and the database resolves the caller through `auth.jwt() ->> 'sub'` → `profiles.clerk_id`.
+
+#### Roles and invitations
+
+- New self-service accounts always receive the **student** workspace. This is enforced server-side in `sync_profile`.
+- Teacher and administrator profiles are created by an administrator (`profiles.status = 'invited'`) and linked by email when the invited person signs up.
+- The seeded institution includes an administrator and four teachers, so you can also sign in with a seeded staff email to test those roles.
+
+Seeded staff emails:
+
+| Role | Email |
+| --- | --- |
+| Administrator | `n.elfassi@issa.ma` |
+| Teacher | `y.elamrani@issa.ma` |
+| Teacher | `s.bennani@issa.ma` |
+| Teacher | `m.ouazzani@issa.ma` |
+| Teacher | `i.tazi@issa.ma` |
+
+If you use a Clerk test instance, use Clerk's test email/code flow or create a user with one of these emails. A new email address creates a student profile.
+
+---
+
+## Environment variables
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `VITE_SUPABASE_URL` | Cloud mode | Supabase project URL |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Cloud mode | Supabase publishable (or anon) key |
+| `VITE_CLERK_PUBLISHABLE_KEY` | Cloud mode | Clerk publishable key |
+| `VITE_DEMO_AUTH` | No | `true` forces the local demo identity even when Clerk is configured |
+| `VITE_AI_ENDPOINT` | No | Vision endpoint for timetable image extraction |
+
+When Supabase is configured but the schema is missing, the app automatically falls back to a clearly labelled local demo workspace instead of crashing.
+
+---
+
+## Database model
+
+Core tables:
+
+- `institutions`, `institution_settings`
+- `profiles` (Clerk identity, role, institution, preferences)
+- `classes`, `modules`, `students`
+- `sessions` (scheduled/completed/cancelled/postponed, original time and reasons)
+- `attendance` (present/absent/late/excused, minutes late, note, method)
+- `attendance_tokens` (8-character code, UUID token, expiry)
+- `notifications`, `activity_log`
+
+Read models (views):
+
+- `class_overview`, `module_overview`, `student_overview`, `session_overview`, `teacher_overview`
+
+RPCs:
+
+- Identity: `app_health`, `get_my_profile`, `sync_profile`
+- Dashboards: `teacher_dashboard`, `admin_overview`, `student_dashboard`
+- Detail: `class_detail`, `student_detail`
+- Attendance: `session_attendance`, `save_attendance`, `create_attendance_token`, `public_session`, `public_check_in`
+- Schedule: `cancel_session`, `reschedule_session`, `postpone_session`
+- Imports: `import_students`, `import_timetable`
+- Reports: `report_summary`
+
+Security:
+
+- RLS is enabled on every table.
+- `profiles.clerk_id` is the Clerk `sub`.
+- Teachers can only reach their own classes, students, sessions and attendance.
+- Students can only reach their own student record and attendance.
+- Administrators can reach their whole institution.
+- Public check-in RPCs are `security definer`, granted to `anon`, and validate an expiring token before writing.
+
+The authoritative API contract is [`src/lib/backend/cloud.js`](./src/lib/backend/cloud.js). The demo backend mirrors the same return shapes.
+
+---
+
+## AI timetable extraction (optional)
+
+The timetable importer has three paths:
+
+1. **Upload an image** → if `VITE_AI_ENDPOINT` is set, the image is sent to your endpoint and the returned sessions are shown in an editable preview.
+2. **Use a prompt** → copy the ready-made ChatGPT/Claude prompt, paste the model's JSON back into the app.
+3. **Manual entry** → add slots by hand.
+
+Without `VITE_AI_ENDPOINT`, the app shows a clear “not configured” message and keeps the prompt/paste/manual paths available. A sample extraction is available for previewing the validation screen.
+
+### Deploying the included Edge Function
+
+[`supabase/functions/extract-timetable/index.ts`](./supabase/functions/extract-timetable/index.ts) is a ready-to-deploy OpenAI vision proxy:
+
+```bash
+supabase functions deploy extract-timetable --no-verify-jwt
+supabase secrets set OPENAI_API_KEY=sk-...
+```
+
+Then set:
+
+```dotenv
+VITE_AI_ENDPOINT=https://YOUR_PROJECT.supabase.co/functions/v1/extract-timetable
+```
+
+The function accepts `{ image, mimeType, fileName, prompt }` and returns `{ sessions: [...] }`. The endpoint is public in the example; protect it with a gateway or Clerk JWT check before production use.
+
+Facial recognition is represented in the attendance UI as an optional method, but no biometric model is bundled. Manual and QR attendance are fully implemented.
+
+---
+
+## Demo dataset
+
+The seed mirrors the in-browser demo:
+
+- Institution: **Institut Supérieur des Sciences Appliquées (ISSA Casablanca)**
+- 6 classes: GI-3A, GI-2B, GE-3A, GM-1A, ID-2A, GC-3B
+- 26 modules, 162 students, realistic Moroccan names and student numbers
+- Sessions for the previous five weeks and the next two weeks
+- Attendance for every completed session, with at-risk students, late marks and occasional comments
+- Notifications, activity log and institution settings
+- A live spotlight session for GI-3A so the teacher dashboard can start a register immediately
+
+The seed is safe to re-run: it truncates the demo institution first.
+
+---
+
+## Scripts
+
+```bash
+npm run dev       # Vite dev server
+npm run build     # production build
+npm run preview   # preview the production build
+npm run lint      # oxlint
+```
+
+---
+
+## Project structure
+
+```
+src/
+  App.jsx                     route definitions and role gates
+  main.jsx                    Clerk/local identity switch
+  index.css                   design system and all layout styles
+  components/
+    ui.jsx                    buttons, cards, tables, modals, toasts, states
+    charts.jsx                area, bar, donut and sparkline charts
+    layout/                   app shell, sidebar, topbar, global search
+    Forms.jsx                 class/module/student modals
+    ImportWizard.jsx          Excel/CSV import with validation
+    TimetableImport.jsx       image/prompt/paste/manual timetable import
+    SessionModals.jsx         create/reschedule/cancel/detail session UI
+    ReportsWorkspace.jsx      shared teacher/admin reports UI
+    SettingsWorkspace.jsx     shared role-aware settings UI
+    attendance/QrScanner.jsx  camera QR scanner
+  lib/
+    auth.jsx                  Clerk identity + backend boot/onboarding
+    supabase.js               Supabase client with Clerk access token
+    backend/cloud.js          Supabase API contract
+    demo/backend.js           localStorage backend with the same contract
+    demo/seed.js              deterministic demo dataset
+    aiImport.js               prompt, parsing and image extraction
+    spreadsheet.js            Excel/CSV parsing
+    exports.js                PDF and Excel exports
+  pages/
+    public/                   landing, auth, onboarding, public check-in
+    teacher/                  dashboard, classes, students, timetable, attendance, reports, notifications, settings
+    admin/                    overview, teachers, students, classes, attendance, reports, settings
+    student/                  dashboard, check-in, settings
+supabase/
+  migrations/0001_classtrack_v2.sql
+  seed.sql
+  functions/extract-timetable/index.ts
+```
+
+---
+
+## Notes and limitations
+
+- The project is JavaScript, not TypeScript, for speed of iteration. The database and API contracts are documented in `cloud.js`.
+- The migration must be applied manually because no service-role key or Supabase CLI login is stored in this repository.
+- Demo mode and cloud mode share the same UI and API shapes; switching modes does not require code changes.
+- QR check-in requires camera permission in the browser. Manual code entry always works.
+- PDF export uses `jspdf`; very large reports are exported from the currently filtered dataset.

@@ -1,271 +1,254 @@
 import { useMemo, useState } from 'react'
-import { Icon } from '../../components/Icons'
-import { ClassFormModal } from '../../components/ClassModuleForms'
-import { Badge, Button, IconButton, Modal, useToast } from '../../components/ui'
-import { PageHeader } from '../../components/Layout'
-import { useData } from '../../lib/data'
-import { cn } from '../../lib/utils'
+import { Link, useNavigate } from 'react-router-dom'
+import {
+  Archive,
+  ArrowRight,
+  BookOpen,
+  CalendarDays,
+  CheckCircle2,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Search,
+  Users,
+  UsersRound,
+} from 'lucide-react'
+import { useAuthContext } from '../../lib/auth'
+import { useAsync } from '../../lib/hooks'
+import { CLASS_TONE, DEPARTMENTS } from '../../lib/constants'
+import { ClassFormModal } from '../../components/Forms'
+import {
+  Badge,
+  Button,
+  Card,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  LinkButton,
+  Menu,
+  MenuItem,
+  PageHeader,
+  Progress,
+  SearchInput,
+  Select,
+  Skeleton,
+  StatCard,
+  useToast,
+} from '../../components/ui'
 
-function ClassRing({ value, color }) {
-  const size = 54
-  const stroke = 5
-  const radius = (size - stroke) / 2
-  const circumference = 2 * Math.PI * radius
-  const safeValue = Number(value ?? 0)
-  const dash = (safeValue / 100) * circumference
-
+function ClassCard({ klass, onEdit, onArchive }) {
+  const tone = CLASS_TONE[klass.color] ?? CLASS_TONE.indigo
+  const navigate = useNavigate()
   return (
-    <div className="class-progress-ring" title={value === null || value === undefined ? 'No attendance recorded' : `${value}% attendance`}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#F1F5F9" strokeWidth={stroke} />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke={color}
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={`${dash} ${circumference - dash}`}
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        />
-      </svg>
-      <span className="class-progress-ring__text">
-        {value === null || value === undefined ? '—' : `${Math.round(safeValue)}%`}
-      </span>
-    </div>
+    <Card className="card-hover class-card" style={{ overflow: 'hidden' }}>
+      <div style={{ height: 4, background: tone.fg, opacity: 0.85 }} />
+      <div className="card-body">
+        <div className="row between" style={{ alignItems: 'flex-start' }}>
+          <span
+            className="badge"
+            style={{ background: tone.bg, color: tone.fg, borderColor: tone.border, fontFamily: 'ui-monospace, monospace' }}
+          >
+            {klass.code}
+          </span>
+          <Menu
+            button={<IconButton label={`Actions for ${klass.code}`} icon={MoreHorizontal} />}
+          >
+            <MenuItem icon={Pencil} onClick={() => onEdit(klass)}>Edit class</MenuItem>
+            <MenuItem icon={CalendarDays} onClick={() => navigate(`/teacher/timetable?class=${klass.id}`)}>Open timetable</MenuItem>
+            <MenuItem icon={Archive} danger onClick={() => onArchive(klass)}>Archive class</MenuItem>
+          </Menu>
+        </div>
+        <Link to={`/teacher/classes/${klass.id}`} style={{ textDecoration: 'none' }}>
+          <h3 style={{ marginTop: 12, fontSize: 15.5, color: 'var(--ink)' }}>{klass.name}</h3>
+        </Link>
+        <div className="small muted mt-4">{klass.department} · {klass.level}</div>
+
+        <div className="row gap-16 mt-16">
+          <span className="row gap-6 small">
+            <Users size={14} className="muted" />
+            <strong className="tabular">{klass.students_count}</strong>
+            <span className="muted">students</span>
+          </span>
+          <span className="row gap-6 small">
+            <BookOpen size={14} className="muted" />
+            <strong className="tabular">{klass.modules_count}</strong>
+            <span className="muted">modules</span>
+          </span>
+        </div>
+
+        <div className="mt-16">
+          <div className="row between xs mb-4">
+            <span className="muted">Attendance</span>
+            <strong style={{ color: klass.attendance_rate >= 75 ? 'var(--emerald-700)' : 'var(--rose-700)' }}>
+              {klass.attendance_rate}%
+            </strong>
+          </div>
+          <Progress value={klass.attendance_rate} tone={klass.attendance_rate >= 75 ? 'green' : 'rose'} label={`${klass.code} attendance`} />
+        </div>
+
+        <div className="row between mt-16" style={{ paddingTop: 13, borderTop: '1px solid var(--line)' }}>
+          <span className="xs muted">{klass.at_risk ? `${klass.at_risk} students at risk` : 'All students on track'}</span>
+          <Link to={`/teacher/classes/${klass.id}`} className="link-btn xs">
+            Open class <ArrowRight size={12} />
+          </Link>
+        </div>
+      </div>
+    </Card>
   )
 }
 
-export default function TeacherClasses() {
+export default function Classes() {
+  const auth = useAuthContext()
   const toast = useToast()
-  const { classes, modules, canEdit, saveClass, deleteClass } = useData()
-  const [filter, setFilter] = useState('active')
+  const { data, loading, error, reload } = useAsync(
+    () => auth.backend.listClasses(),
+    [auth.backend, auth.profile?.id],
+    { initialData: [] },
+  )
   const [query, setQuery] = useState('')
-  const [sort, setSort] = useState('recent')
+  const [department, setDepartment] = useState('')
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState(null)
-  const [confirmDelete, setConfirmDelete] = useState(null)
-  const [error, setError] = useState('')
+  const [archiving, setArchiving] = useState(null)
+  const [archivingBusy, setArchivingBusy] = useState(false)
 
-  const counts = useMemo(
-    () => ({
-      all: classes.length,
-      active: classes.filter((item) => !item.isArchived).length,
-      archived: classes.filter((item) => item.isArchived).length,
-    }),
-    [classes],
-  )
+  const classes = data ?? []
+  const filtered = useMemo(() => {
+    const term = query.trim().toLowerCase()
+    return classes.filter((klass) => {
+      if (department && klass.department !== department) return false
+      if (!term) return true
+      return (
+        klass.name.toLowerCase().includes(term) ||
+        klass.code.toLowerCase().includes(term) ||
+        klass.department.toLowerCase().includes(term)
+      )
+    })
+  }, [classes, query, department])
 
-  const visible = useMemo(
-    () =>
-      classes
-        .filter((item) => (filter === 'all' ? true : Boolean(item.isArchived) === (filter === 'archived')))
-        .filter((item) => `${item.code} ${item.title} ${item.room}`.toLowerCase().includes(query.trim().toLowerCase()))
-        .sort((a, b) => {
-          if (sort === 'name') return a.title.localeCompare(b.title)
-          if (sort === 'attendance') {
-            const aRate = a.attendance ?? -1
-            const bRate = b.attendance ?? -1
-            return bRate - aRate
-          }
-          if (sort === 'students') return b.students - a.students
-          return 0
-        }),
-    [classes, filter, query, sort],
-  )
+  const stats = useMemo(() => {
+    const students = classes.reduce((total, klass) => total + klass.students_count, 0)
+    const rate = classes.length ? Math.round(classes.reduce((total, klass) => total + klass.attendance_rate, 0) / classes.length) : 0
+    const atRisk = classes.reduce((total, klass) => total + klass.at_risk, 0)
+    return { students, rate, atRisk }
+  }, [classes])
 
   const openCreate = () => {
     setEditing(null)
-    setError('')
     setFormOpen(true)
   }
 
-  const openEdit = (cls) => {
-    setEditing(cls)
-    setError('')
-    setFormOpen(true)
-  }
-
-  const handleSave = async (input) => {
-    setError('')
-    const saved = await saveClass(input, editing?.id ?? null)
-    toast({
-      title: editing ? 'Class updated' : 'Class created',
-      text: `${saved.code} · ${saved.title} is ready.`,
-    })
-  }
-
-  const handleDelete = async () => {
-    if (!confirmDelete) return
+  const archive = async () => {
+    if (!archiving) return
+    setArchivingBusy(true)
     try {
-      await deleteClass(confirmDelete.id)
-      toast({ title: 'Class archived', text: `${confirmDelete.code} was archived and its students were reassigned.` })
-      setConfirmDelete(null)
-    } catch (deleteError) {
-      setError(deleteError.message)
-      setConfirmDelete(null)
+      await auth.backend.archiveClass(archiving.id)
+      toast.success('Class archived', `${archiving.code} is now hidden from active lists.`)
+      setArchiving(null)
+      reload()
+    } catch (archiveError) {
+      toast.error('Could not archive class', archiveError.message)
+    } finally {
+      setArchivingBusy(false)
     }
   }
 
   return (
     <>
       <PageHeader
-        eyebrow="Teaching workspace"
-        title="Classes"
-        subtitle="Create cohorts, manage their schedules and assign teaching modules."
+        eyebrow="Teaching"
+        title="My Classes"
+        subtitle="Classes, modules and rosters you are responsible for this academic year."
         actions={
           <>
-            <Button icon="layers" onClick={() => { window.location.hash = '/teacher/modules' }}>
-              Modules
-            </Button>
-            <Button variant="primary" icon="plus" disabled={!canEdit} onClick={openCreate}>
-              New class
-            </Button>
+            <LinkButton to="/teacher/students?import=1" variant="secondary" icon={UsersRound} size="sm">Import students</LinkButton>
+            <Button variant="primary" icon={Plus} onClick={openCreate} size="sm">New class</Button>
           </>
         }
       />
 
-      {error && <p className="form-error mb-16"><Icon name="alertCircle" size={13} /> {error}</p>}
+      <div className="stat-grid mb-20">
+        <StatCard label="Active classes" value={classes.length} icon={BookOpen} foot="this academic year" />
+        <StatCard label="Students" value={stats.students} icon={Users} tone="blue" foot="across your classes" />
+        <StatCard
+          label="Average attendance"
+          value={stats.rate}
+          unit="%"
+          icon={CheckCircle2}
+          tone="green"
+          foot={stats.rate >= 75 ? 'above the 75% threshold' : 'below the institutional threshold'}
+        />
+        <StatCard label="At-risk students" value={stats.atRisk} icon={UsersRound} tone="rose" foot="below 75% attendance" />
+      </div>
 
-      <div className="row row--between row--wrap" style={{ marginBottom: 18 }}>
-        <div className="filter-tabs">
-          {[
-            ['active', 'Active', counts.active],
-            ['archived', 'Archived', counts.archived],
-            ['all', 'All classes', counts.all],
-          ].map(([key, label, count]) => (
-            <button
-              key={key}
-              type="button"
-              className={cn('filter-tab', filter === key && 'is-active')}
-              onClick={() => setFilter(key)}
-            >
-              {label}
-              <span className="filter-tab__count">{count}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="toolbar">
-          <div className="search-field" style={{ width: 240 }}>
-            <Icon name="search" size={15} />
-            <input className="input" placeholder="Search classes…" value={query} onChange={(event) => setQuery(event.target.value)} />
-          </div>
-          <select className="select" style={{ width: 150 }} value={sort} onChange={(event) => setSort(event.target.value)}>
-            <option value="recent">Recently active</option>
-            <option value="name">Name A–Z</option>
-            <option value="attendance">Highest attendance</option>
-            <option value="students">Largest class</option>
-          </select>
+      <div className="row between mb-16" style={{ gap: 12, flexWrap: 'wrap' }}>
+        <SearchInput value={query} onChange={setQuery} placeholder="Search classes…" className="grow" inputClassName="input" />
+        <div className="toolbar-filter">
+          <Select value={department} onChange={(event) => setDepartment(event.target.value)} className="select-sm" aria-label="Filter by department">
+            <option value="">All departments</option>
+            {DEPARTMENTS.map((item) => <option key={item} value={item}>{item}</option>)}
+          </Select>
+          <Badge tone="outline">{filtered.length} of {classes.length}</Badge>
         </div>
       </div>
 
-      {visible.length === 0 ? (
-        <div className="card">
-          <div className="empty-state">
-            <div className="empty-state__icon"><Icon name="book" size={22} /></div>
-            <h3>No classes found</h3>
-            <p>Try a different filter or create a new class.</p>
-          </div>
+      {loading ? (
+        <div className="grid grid-3">
+          {[0, 1, 2].map((key) => <Skeleton key={key} style={{ height: 250, borderRadius: 16 }} />)}
         </div>
+      ) : error ? (
+        <ErrorState title="Could not load classes" message={error.message} onRetry={reload} />
+      ) : filtered.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={classes.length ? Search : BookOpen}
+            title={classes.length ? 'No classes match these filters' : 'Create your first class'}
+            description={
+              classes.length
+                ? 'Try a different department or clear the search.'
+                : 'A class groups students, modules and the sessions you will teach this semester.'
+            }
+            action={
+              classes.length ? (
+                <Button variant="secondary" onClick={() => { setQuery(''); setDepartment('') }}>Clear filters</Button>
+              ) : (
+                <Button variant="primary" icon={Plus} onClick={openCreate}>Create a class</Button>
+              )
+            }
+          />
+        </Card>
       ) : (
-        <div className="class-grid">
-          {visible.map((item) => {
-            const moduleCount = modules.filter((module) => (item.moduleIds ?? []).includes(module.id)).length
-            return (
-              <div className="class-card-wrap" key={item.id}>
-                <a
-                  className="class-card"
-                  href={`#/teacher/classes/${item.id}`}
-                  style={{ '--class-color': item.color, '--class-tint': item.tint }}
-                >
-                  <div className="class-card__top">
-                    <div style={{ minWidth: 0 }}>
-                      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                        <span className="class-code">{item.code}</span>
-                        {item.isArchived && <Badge tone="slate">Archived</Badge>}
-                      </div>
-                      <h3 className="mt-8">{item.title}</h3>
-                    </div>
-                    <ClassRing value={item.attendance} color={item.color} />
-                  </div>
-
-                  <div className="class-card__meta">
-                    <span><Icon name="calendar" size={12} /> {item.schedule}</span>
-                    <span><Icon name="mapPin" size={12} /> {item.room} · {item.term}</span>
-                  </div>
-
-                  <div className="class-card__stats">
-                    <div>
-                      <div className="class-stat__label">Students</div>
-                      <div className="class-stat__value">{item.students}</div>
-                    </div>
-                    <div>
-                      <div className="class-stat__label">Modules</div>
-                      <div className="class-stat__value">{moduleCount}</div>
-                    </div>
-                    <div>
-                      <div className="class-stat__label">Sessions</div>
-                      <div className="class-stat__value">{item.sessions}</div>
-                    </div>
-                  </div>
-
-                  <div className="class-card__foot">
-                    <span className="row" style={{ gap: 5 }}>
-                      <span
-                        className="status-dot"
-                        style={{
-                          background: item.isArchived
-                            ? '#94A3B8'
-                            : item.attendance >= 90
-                              ? '#16A34A'
-                              : item.attendance >= 85
-                                ? '#D97706'
-                                : '#DC2626',
-                        }}
-                      />
-                      {item.isArchived ? 'Archived' : item.nextSession}
-                    </span>
-                    <span className="card-link">Open <Icon name="arrowRight" size={12} /></span>
-                  </div>
-                </a>
-                {canEdit && (
-                  <div className="class-card__actions">
-                    <IconButton icon="edit" label={`Edit ${item.code}`} size={15} onClick={() => openEdit(item)} />
-                    <IconButton icon="trash" label={`Delete ${item.code}`} size={15} onClick={() => setConfirmDelete(item)} />
-                  </div>
-                )}
-              </div>
-            )
-          })}
+        <div className="grid grid-3">
+          {filtered.map((klass) => (
+            <ClassCard key={klass.id} klass={klass} onEdit={(item) => { setEditing(item); setFormOpen(true) }} onArchive={setArchiving} />
+          ))}
         </div>
       )}
 
       <ClassFormModal
-        key={`${editing?.id ?? 'new'}-${formOpen ? 'open' : 'closed'}`}
         open={formOpen}
         onClose={() => setFormOpen(false)}
-        cls={editing}
-        onSave={handleSave}
+        initial={editing}
+        classId={editing?.id}
+        onSaved={reload}
       />
 
-      <Modal
-        open={Boolean(confirmDelete)}
-        onClose={() => setConfirmDelete(null)}
-        title="Archive class"
-        subtitle="Students in this class will be moved to another active class. Attendance history is preserved."
-        icon="book"
-        width="narrow"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setConfirmDelete(null)}>Cancel</Button>
-            <Button variant="danger" icon="book" onClick={handleDelete}>Archive class</Button>
-          </>
+      <ConfirmDialog
+        open={Boolean(archiving)}
+        onClose={() => setArchiving(null)}
+        onConfirm={archive}
+        loading={archivingBusy}
+        title="Archive this class?"
+        description={
+          archiving
+            ? `${archiving.code} — ${archiving.name} will be hidden from active lists. Students, sessions and attendance history are preserved and can be restored from Settings.`
+            : ''
         }
-      >
-        <p className="small">Archive <strong>{confirmDelete?.code} · {confirmDelete?.title}</strong>?</p>
-      </Modal>
+        confirmLabel="Archive class"
+        icon={Archive}
+        variant="danger"
+      />
     </>
   )
 }

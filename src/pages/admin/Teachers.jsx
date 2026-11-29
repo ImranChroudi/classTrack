@@ -1,631 +1,324 @@
-import { useMemo, useState } from 'react'
-import { Icon } from '../../components/Icons'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  BadgeCheck,
+  GraduationCap,
+  Mail,
+  Pencil,
+  Plus,
+  ShieldOff,
+  UserCheck,
+  UserPlus,
+  Users,
+} from 'lucide-react'
+import { useAuthContext } from '../../lib/auth'
+import { useAsync, useDebounced } from '../../lib/hooks'
+import { DEPARTMENTS } from '../../lib/constants'
 import {
   Avatar,
   Badge,
   Button,
-  Dropdown,
+  Card,
+  EmptyState,
+  ErrorState,
   Field,
   IconButton,
+  Input,
+  Menu,
   MenuItem,
   Modal,
+  Notice,
+  PageHeader,
+  Pagination,
   Progress,
+  SearchInput,
+  Segmented,
+  Select,
   StatCard,
+  TableSkeleton,
   useToast,
 } from '../../components/ui'
-import { PageHeader } from '../../components/Layout'
-import { departments, teachers as seedTeachers } from '../../data/mockData'
-import { downloadCsv } from '../../lib/utils'
-import { cn } from '../../lib/utils'
 
-const departmentColor = Object.fromEntries(departments.map((item) => [item.name, item.color]))
+const PAGE_SIZE = 10
 
-const statusMeta = {
-  active: { label: 'Active', tone: 'green' },
-  watch: { label: 'Watch', tone: 'amber' },
-  leave: { label: 'On leave', tone: 'slate' },
-}
+const STATUS_TONE = { active: 'success', invited: 'warning', suspended: 'danger' }
 
-const emptyInvite = {
-  first: '',
-  last: '',
-  email: '',
-  department: 'Computer Science',
-  title: 'Lecturer',
-  sendWelcome: true,
+function TeacherModal({ open, onClose, teacher, onSaved }) {
+  const auth = useAuthContext()
+  const toast = useToast()
+  const [form, setForm] = useState({ full_name: '', email: '', phone: '', department: '', title: 'Enseignant' })
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(null)
+
+  useEffect(() => {
+    if (!open) return
+    setForm({
+      full_name: teacher?.full_name ?? '',
+      email: teacher?.email ?? '',
+      phone: teacher?.phone ?? '',
+      department: teacher?.department ?? '',
+      title: teacher?.title ?? 'Enseignant',
+    })
+    setError(null)
+  }, [open, teacher])
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setError(null)
+    if (!form.full_name.trim() || !form.email.trim()) {
+      setError('Full name and email are required.')
+      return
+    }
+    setSaving(true)
+    try {
+      if (teacher) {
+        await auth.backend.updateTeacher(teacher.id, {
+          full_name: form.full_name.trim(),
+          email: form.email.trim().toLowerCase(),
+          phone: form.phone.trim() || null,
+          department: form.department || null,
+          title: form.title.trim() || null,
+        })
+        toast.success('Teacher updated', form.full_name)
+      } else {
+        await auth.backend.createTeacher({
+          full_name: form.full_name.trim(),
+          email: form.email.trim().toLowerCase(),
+          phone: form.phone.trim() || null,
+          department: form.department || null,
+          title: form.title.trim() || 'Enseignant',
+        })
+        toast.success('Invitation created', `${form.full_name} can now sign in with ${form.email}.`)
+      }
+      onSaved?.()
+      onClose()
+    } catch (submitError) {
+      setError(submitError.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={teacher ? 'Edit teacher' : 'Invite a teacher'}
+      description={teacher ? 'Update the profile shown across classes and reports.' : 'They will join the institution when they sign in with this email.'}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button type="submit" form="teacher-form" variant="primary" loading={saving} icon={teacher ? Pencil : UserPlus}>
+            {teacher ? 'Save changes' : 'Send invitation'}
+          </Button>
+        </>
+      }
+    >
+      <form id="teacher-form" onSubmit={submit}>
+        {error ? <Notice tone="danger" className="mb-16">{error}</Notice> : null}
+        <div className="form-grid">
+          <Field label="Full name" htmlFor="teacher-name" required className="span-2">
+            <Input id="teacher-name" value={form.full_name} onChange={(event) => setForm((prev) => ({ ...prev, full_name: event.target.value }))} placeholder="e.g. Salma Benjelloun" autoComplete="name" />
+          </Field>
+          <Field label="Email" htmlFor="teacher-email" required>
+            <Input id="teacher-email" type="email" value={form.email} onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))} placeholder="s.benjelloun@issa.ma" autoComplete="email" />
+          </Field>
+          <Field label="Phone" htmlFor="teacher-phone">
+            <Input id="teacher-phone" value={form.phone} onChange={(event) => setForm((prev) => ({ ...prev, phone: event.target.value }))} placeholder="+212 6 61 00 00 00" />
+          </Field>
+          <Field label="Department" htmlFor="teacher-department">
+            <Select id="teacher-department" value={form.department} onChange={(event) => setForm((prev) => ({ ...prev, department: event.target.value }))}>
+              <option value="">Not assigned</option>
+              {DEPARTMENTS.map((department) => <option key={department} value={department}>{department}</option>)}
+            </Select>
+          </Field>
+          <Field label="Title" htmlFor="teacher-title">
+            <Input id="teacher-title" value={form.title} onChange={(event) => setForm((prev) => ({ ...prev, title: event.target.value }))} placeholder="Enseignant, Maître de conférences…" />
+          </Field>
+        </div>
+      </form>
+    </Modal>
+  )
 }
 
 export default function AdminTeachers() {
+  const auth = useAuthContext()
   const toast = useToast()
-  const [items, setItems] = useState(seedTeachers)
   const [query, setQuery] = useState('')
-  const [department, setDepartment] = useState('all')
+  const debounced = useDebounced(query, 220)
   const [status, setStatus] = useState('all')
-  const [sort, setSort] = useState('rate')
-  const [inviteOpen, setInviteOpen] = useState(false)
-  const [invite, setInvite] = useState(emptyInvite)
-  const [selected, setSelected] = useState(null)
+  const [page, setPage] = useState(1)
+  const [formOpen, setFormOpen] = useState(false)
+  const [editing, setEditing] = useState(null)
+  const [busyId, setBusyId] = useState(null)
 
-  const filtered = useMemo(() => {
-    const list = items
-      .filter((teacher) => (department === 'all' ? true : teacher.department === department))
-      .filter((teacher) => (status === 'all' ? true : teacher.status === status))
-      .filter((teacher) =>
-        `${teacher.name} ${teacher.email} ${teacher.department}`
-          .toLowerCase()
-          .includes(query.trim().toLowerCase()),
-      )
+  const teachers = useAsync(
+    () => auth.backend.listTeachers({ query: debounced, status: status === 'all' ? undefined : status }),
+    [auth.backend, auth.profile?.id, debounced, status],
+    { initialData: [] },
+  )
 
-    return [...list].sort((a, b) => {
-      if (sort === 'name') return a.name.localeCompare(b.name)
-      if (sort === 'classes') return b.classes - a.classes
-      if (sort === 'students') return b.students - a.students
-      return b.rate - a.rate
-    })
-  }, [items, department, status, query, sort])
+  const all = teachers.data ?? []
+  const pages = Math.max(1, Math.ceil(all.length / PAGE_SIZE))
+  const pageRows = all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+
+  useEffect(() => {
+    setPage(1)
+  }, [debounced, status])
+
+  useEffect(() => {
+    if (page > pages) setPage(pages)
+  }, [page, pages])
 
   const stats = useMemo(() => {
-    const active = items.filter((teacher) => teacher.status === 'active')
-    const average = active.reduce((sum, teacher) => sum + teacher.rate, 0) / Math.max(1, active.length)
-    return {
-      total: 84,
-      active: 76,
-      average: average.toFixed(1),
-      watch: items.filter((teacher) => teacher.status === 'watch' || teacher.rate < 80).length,
+    const active = all.filter((teacher) => teacher.status === 'active')
+    const rate = active.length ? Math.round(active.reduce((total, teacher) => total + teacher.rate, 0) / active.length) : 0
+    const students = all.reduce((total, teacher) => total + (teacher.students ?? 0), 0)
+    return { total: all.length, active: active.length, rate, students }
+  }, [all])
+
+  const changeStatus = async (teacher, next) => {
+    setBusyId(teacher.id)
+    try {
+      await auth.backend.setTeacherStatus(teacher.id, next)
+      toast.success(next === 'active' ? 'Teacher activated' : 'Teacher suspended', teacher.full_name)
+      teachers.reload()
+    } catch (error) {
+      toast.error('Could not update the teacher', error.message)
+    } finally {
+      setBusyId(null)
     }
-  }, [items])
-
-  const updateInvite = (key, value) => setInvite((current) => ({ ...current, [key]: value }))
-
-  const sendInvite = (event) => {
-    event.preventDefault()
-    if (!invite.first.trim() || !invite.last.trim() || !invite.email.trim()) return
-    const teacher = {
-      id: `t-${Date.now()}`,
-      name: `${invite.first} ${invite.last}`.trim(),
-      initials: `${invite.first[0] ?? ''}${invite.last[0] ?? ''}`.toUpperCase(),
-      email: invite.email.trim().toLowerCase(),
-      department: invite.department,
-      title: invite.title,
-      classes: 0,
-      students: 0,
-      rate: 0,
-      lastActive: 'Invited just now',
-      status: 'active',
-      color: departmentColor[invite.department] ?? '#2563EB',
-    }
-    setItems((current) => [teacher, ...current])
-    setInvite(emptyInvite)
-    setInviteOpen(false)
-    toast({
-      title: 'Invitation sent',
-      text: invite.sendWelcome
-        ? `${teacher.name} received a welcome email and can now activate their account.`
-        : `${teacher.name} was added to the faculty directory.`,
-    })
-  }
-
-  const exportDirectory = () => {
-    downloadCsv(
-      'classtrack-faculty-directory.csv',
-      filtered.map((teacher) => ({
-        Name: teacher.name,
-        Email: teacher.email,
-        Department: teacher.department,
-        Title: teacher.title,
-        Classes: teacher.classes,
-        Students: teacher.students,
-        'Attendance rate': `${teacher.rate}%`,
-        Status: statusMeta[teacher.status]?.label ?? teacher.status,
-        'Last active': teacher.lastActive,
-      })),
-    )
-    toast({ title: 'Faculty directory exported', text: `${filtered.length} records downloaded.` })
-  }
-
-  const resetFilters = () => {
-    setQuery('')
-    setDepartment('all')
-    setStatus('all')
   }
 
   return (
     <>
       <PageHeader
-        eyebrow="Faculty management"
+        eyebrow="Teaching staff"
         title="Teachers"
-        subtitle="Manage faculty accounts, teaching loads and attendance performance across departments."
+        subtitle="Manage access, departments and teaching performance across the institution."
         actions={
-          <>
-            <Button icon="download" onClick={exportDirectory}>
-              Export
-            </Button>
-            <Button variant="primary" icon="userPlus" onClick={() => setInviteOpen(true)}>
-              Invite teacher
-            </Button>
-          </>
+          <Button variant="primary" size="sm" icon={Plus} onClick={() => { setEditing(null); setFormOpen(true) }}>
+            Invite teacher
+          </Button>
         }
       />
 
-      <div className="grid grid-4">
-        <StatCard
-          label="Faculty accounts"
-          value={stats.total}
-          icon="graduation"
-          tone="blue"
-          trend="+3"
-          sub="joined this term"
-        />
-        <StatCard
-          label="Active teachers"
-          value={stats.active}
-          icon="checkCircle"
-          tone="green"
-          sub="5 on leave · 3 pending"
-        />
-        <StatCard
-          label="Average attendance"
-          value={stats.average}
-          suffix="%"
-          icon="chart"
-          tone="purple"
-          trend="+1.2 pts"
-          sub="across active faculty"
-        />
-        <StatCard
-          label="Need support"
-          value={stats.watch}
-          icon="alertTriangle"
-          tone="red"
-          sub="below 80% or flagged"
-        />
+      <div className="stat-grid mb-20">
+        <StatCard label="Teachers" value={stats.total} icon={GraduationCap} foot={`${stats.active} active`} />
+        <StatCard label="Students taught" value={stats.students} icon={Users} tone="blue" foot="across all classes" />
+        <StatCard label="Average attendance" value={stats.rate} unit="%" icon={BadgeCheck} tone="green" foot="active teachers" />
+        <StatCard label="Invitations pending" value={all.filter((teacher) => teacher.status === 'invited').length} icon={Mail} tone="amber" foot="waiting to sign in" />
       </div>
 
-      <section className="card mt-20">
-        <div className="card__body--tight" style={{ padding: '14px 16px', borderBottom: '1px solid var(--border)' }}>
-          <div className="toolbar">
-            <div className="search-field" style={{ maxWidth: 300 }}>
-              <Icon name="search" size={15} />
-              <input
-                className="input"
-                placeholder="Search name, email or department…"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </div>
-            <select
-              className="select"
-              style={{ width: 190 }}
-              value={department}
-              onChange={(event) => setDepartment(event.target.value)}
-              aria-label="Filter by department"
-            >
-              <option value="all">All departments</option>
-              {departments.map((item) => (
-                <option key={item.code} value={item.name}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-            <select
-              className="select"
-              style={{ width: 140 }}
-              value={status}
-              onChange={(event) => setStatus(event.target.value)}
-              aria-label="Filter by status"
-            >
-              <option value="all">All statuses</option>
-              <option value="active">Active</option>
-              <option value="watch">Watch</option>
-              <option value="leave">On leave</option>
-            </select>
-            <span className="toolbar__spacer" />
-            <span className="tiny muted">{filtered.length} teachers</span>
-            <select
-              className="select select--sm"
-              style={{ width: 160 }}
-              value={sort}
-              onChange={(event) => setSort(event.target.value)}
-              aria-label="Sort teachers"
-            >
-              <option value="rate">Highest attendance</option>
-              <option value="name">Name A–Z</option>
-              <option value="classes">Most classes</option>
-              <option value="students">Most students</option>
-            </select>
-            <Button size="sm" variant="ghost" icon="refresh" onClick={resetFilters}>
-              Reset
-            </Button>
-          </div>
+      <Card>
+        <div className="table-toolbar">
+          <SearchInput value={query} onChange={setQuery} placeholder="Search name, email or department…" className="grow" />
+          <Segmented
+            ariaLabel="Teacher status"
+            value={status}
+            onChange={setStatus}
+            options={[
+              { value: 'all', label: 'All' },
+              { value: 'active', label: 'Active' },
+              { value: 'invited', label: 'Invited' },
+              { value: 'suspended', label: 'Suspended' },
+            ]}
+          />
         </div>
 
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Teacher</th>
-                <th>Department</th>
-                <th>Classes</th>
-                <th>Students</th>
-                <th>Attendance</th>
-                <th>Last active</th>
-                <th>Status</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((teacher) => (
-                <tr key={teacher.id}>
-                  <td>
-                    <div className="user-cell">
-                      <Avatar name={teacher.name} size="sm" color={teacher.color} />
-                      <div>
-                        <div className="user-cell__name">{teacher.name}</div>
-                        <div className="user-cell__sub">{teacher.email}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td>
-                    <span className="dept-pill">
-                      <span
-                        className="dept-dot"
-                        style={{ background: departmentColor[teacher.department] ?? '#64748B' }}
-                      />
-                      {teacher.department}
-                    </span>
-                    <div className="cell-muted">{teacher.title}</div>
-                  </td>
-                  <td className="cell-strong">{teacher.classes}</td>
-                  <td>{teacher.students}</td>
-                  <td>
-                    {teacher.rate === 0 ? (
-                      <span className="muted">—</span>
-                    ) : (
-                      <div className="row" style={{ gap: 8 }}>
-                        <Progress
-                          value={teacher.rate}
-                          tone={teacher.rate >= 90 ? 'green' : teacher.rate >= 80 ? 'amber' : 'red'}
-                          style={{ width: 58 }}
-                        />
-                        <span className="strong" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                          {teacher.rate}%
-                        </span>
-                      </div>
-                    )}
-                  </td>
-                  <td className="cell-muted">{teacher.lastActive}</td>
-                  <td>
-                    <Badge tone={statusMeta[teacher.status]?.tone ?? 'slate'} dot>
-                      {statusMeta[teacher.status]?.label ?? teacher.status}
-                    </Badge>
-                  </td>
-                  <td>
-                    <div className="table-actions">
-                      <IconButton
-                        icon="eye"
-                        label={`View ${teacher.name}`}
-                        onClick={() => setSelected(teacher)}
-                      />
-                      <Dropdown trigger={<IconButton icon="more" label={`Actions for ${teacher.name}`} />}>
-                        <MenuItem icon="eye" onClick={() => setSelected(teacher)}>
-                          View profile
-                        </MenuItem>
-                        <MenuItem
-                          icon="book"
-                          onClick={() =>
-                            toast({ type: 'info', title: 'Teaching load', text: `${teacher.classes} classes · ${teacher.students} students.` })
-                          }
-                        >
-                          Manage classes
-                        </MenuItem>
-                        <MenuItem
-                          icon="mail"
-                          onClick={() => toast({ title: 'Message sent', text: `A message was delivered to ${teacher.email}.` })}
-                        >
-                          Send message
-                        </MenuItem>
-                        <div className="menu-sep" />
-                        <MenuItem
-                          icon="shield"
-                          danger
-                          onClick={() =>
-                            toast({
-                              type: 'info',
-                              title: 'Account access',
-                              text: 'Access changes require a second administrator in the demo.',
-                            })
-                          }
-                        >
-                          Manage access
-                        </MenuItem>
-                      </Dropdown>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {filtered.length === 0 && (
-                <tr>
-                  <td colSpan="8">
-                    <div className="empty-state" style={{ padding: '36px 20px' }}>
-                      <div className="empty-state__icon">
-                        <Icon name="search" size={22} />
-                      </div>
-                      <h3>No teachers match your filters</h3>
-                      <p>Try another department or reset the filters.</p>
-                    </div>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="table-footer">
-          <span>
-            Showing {filtered.length} of {items.length} faculty records · 84 accounts institution-wide
-          </span>
-          <span className="tiny muted">Attendance excludes cancelled sessions</span>
-        </div>
-      </section>
-
-      <div className="grid grid-2-1 mt-20">
-        <section className="card">
-          <div className="card__header card__header--bordered">
-            <div>
-              <h3 className="card__title">Department coverage</h3>
-              <p className="card__sub">Active teachers and attendance by department</p>
-            </div>
-            <a className="card-link" href="#/admin/reports">
-              Reports <Icon name="arrowRight" size={12} />
-            </a>
+        {teachers.loading && !teachers.data ? (
+          <TableSkeleton rows={8} cols={5} />
+        ) : teachers.error ? (
+          <div style={{ padding: 20 }}>
+            <ErrorState title="Could not load teachers" message={teachers.error.message} onRetry={teachers.reload} />
           </div>
-          <div className="card__body">
-            <div className="stack" style={{ gap: 14 }}>
-              {departments.map((item) => {
-                const count = items.filter((teacher) => teacher.department === item.name).length
-                return (
-                  <div key={item.code}>
-                    <div className="row row--between" style={{ marginBottom: 5 }}>
-                      <span className="row" style={{ gap: 7 }}>
-                        <span className="legend-dot" style={{ background: item.color }} />
-                        <span className="small strong">{item.name}</span>
-                        <span className="tiny muted">{count} in directory · {item.classes} classes</span>
-                      </span>
-                      <span className="small strong">{item.rate}%</span>
-                    </div>
-                    <Progress
-                      value={item.rate}
-                      tone={item.rate >= 90 ? 'green' : item.rate >= 85 ? 'amber' : 'red'}
-                    />
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        </section>
-
-        <section className="card">
-          <div className="card__header card__header--bordered">
-            <div>
-              <h3 className="card__title">Faculty actions</h3>
-              <p className="card__sub">Common administration tasks</p>
-            </div>
-          </div>
-          <div className="card__body">
-            <div className="quick-actions">
-              <button type="button" className="quick-action" onClick={() => setInviteOpen(true)}>
-                <span className="quick-action__icon">
-                  <Icon name="userPlus" size={15} />
-                </span>
-                Invite teacher
-              </button>
-              <button type="button" className="quick-action" onClick={exportDirectory}>
-                <span className="quick-action__icon">
-                  <Icon name="download" size={15} />
-                </span>
-                Export directory
-              </button>
-              <button
-                type="button"
-                className="quick-action"
-                onClick={() =>
-                  toast({ type: 'info', title: 'Bulk import', text: 'Upload a CSV of faculty records from the HR system.' })
-                }
-              >
-                <span className="quick-action__icon">
-                  <Icon name="upload" size={15} />
-                </span>
-                Bulk import
-              </button>
-              <button
-                type="button"
-                className="quick-action"
-                onClick={() =>
-                  toast({ title: 'Audit log exported', text: 'Account and permission changes for the last 30 days.' })
-                }
-              >
-                <span className="quick-action__icon">
-                  <Icon name="fileText" size={15} />
-                </span>
-                Audit log
-              </button>
-            </div>
-            <div className="info-banner mt-16">
-              <Icon name="shield" size={15} className="info-banner__icon" />
-              <span>
-                <strong>Policy:</strong> teacher accounts are provisioned through SSO. Manual invites
-                expire after 7 days.
-              </span>
-            </div>
-          </div>
-        </section>
-      </div>
-
-      <Modal
-        open={inviteOpen}
-        onClose={() => setInviteOpen(false)}
-        title="Invite a teacher"
-        subtitle="Send an invitation to join the Northbridge workspace. They will set their own password."
-        icon="userPlus"
-        footer={
+        ) : all.length === 0 ? (
+          <EmptyState
+            icon={GraduationCap}
+            title={query || status !== 'all' ? 'No teachers match' : 'No teachers yet'}
+            description={query || status !== 'all' ? 'Try a different name, email or status.' : 'Invite your first teacher to start building classes.'}
+            action={query || status !== 'all' ? (
+              <Button variant="secondary" onClick={() => { setQuery(''); setStatus('all') }}>Clear filters</Button>
+            ) : (
+              <Button variant="primary" icon={Plus} onClick={() => setFormOpen(true)}>Invite teacher</Button>
+            )}
+          />
+        ) : (
           <>
-            <Button variant="ghost" onClick={() => setInviteOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" icon="send" onClick={sendInvite}>
-              Send invitation
-            </Button>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Teacher</th>
+                    <th>Department</th>
+                    <th className="num">Classes</th>
+                    <th className="num">Students</th>
+                    <th>Attendance</th>
+                    <th>Status</th>
+                    <th aria-label="Actions" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageRows.map((teacher) => (
+                    <tr key={teacher.id}>
+                      <td>
+                        <div className="row gap-9">
+                          <Avatar name={teacher.full_name} size="sm" />
+                          <div>
+                            <div className="cell-strong">{teacher.full_name}</div>
+                            <div className="cell-sub">{teacher.email}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <div className="small">{teacher.department ?? '—'}</div>
+                        <div className="cell-sub">{teacher.title ?? 'Enseignant'}</div>
+                      </td>
+                      <td className="num">{teacher.classes}</td>
+                      <td className="num">{teacher.students}</td>
+                      <td style={{ width: 150 }}>
+                        <div className="meter-row">
+                          <Progress value={teacher.rate} tone={teacher.rate >= 75 ? 'green' : 'rose'} label={`${teacher.full_name} attendance`} />
+                          <span className="meter-val">{teacher.rate}%</span>
+                        </div>
+                      </td>
+                      <td>
+                        <Badge tone={STATUS_TONE[teacher.status] ?? 'neutral'} dot>{teacher.status}</Badge>
+                      </td>
+                      <td>
+                        <div className="actions">
+                          <IconButton label={`Edit ${teacher.full_name}`} icon={Pencil} onClick={() => { setEditing(teacher); setFormOpen(true) }} />
+                          <Menu button={<IconButton label={`Actions for ${teacher.full_name}`} icon={UserCheck} />}>
+                            <MenuItem onClick={() => { setEditing(teacher); setFormOpen(true) }}>Edit profile</MenuItem>
+                            {teacher.status !== 'active' ? (
+                              <MenuItem icon={UserCheck} onClick={() => changeStatus(teacher, 'active')} disabled={busyId === teacher.id}>Activate access</MenuItem>
+                            ) : null}
+                            {teacher.status !== 'suspended' ? (
+                              <MenuItem icon={ShieldOff} danger onClick={() => changeStatus(teacher, 'suspended')} disabled={busyId === teacher.id}>Suspend access</MenuItem>
+                            ) : null}
+                          </Menu>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pagination page={page} pages={pages} total={all.length} onChange={setPage} pageSize={PAGE_SIZE} />
           </>
-        }
-      >
-        <form onSubmit={sendInvite}>
-          <div className="form-grid">
-            <Field label="First name">
-              <input
-                className="input"
-                value={invite.first}
-                onChange={(event) => updateInvite('first', event.target.value)}
-                required
-              />
-            </Field>
-            <Field label="Last name">
-              <input
-                className="input"
-                value={invite.last}
-                onChange={(event) => updateInvite('last', event.target.value)}
-                required
-              />
-            </Field>
-            <Field label="Institutional email" full>
-              <input
-                className="input"
-                type="email"
-                placeholder="first.last@northbridge.edu"
-                value={invite.email}
-                onChange={(event) => updateInvite('email', event.target.value)}
-                required
-              />
-            </Field>
-            <Field label="Department">
-              <select
-                className="select"
-                value={invite.department}
-                onChange={(event) => updateInvite('department', event.target.value)}
-              >
-                {departments.map((item) => (
-                  <option key={item.code} value={item.name}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Academic title">
-              <select
-                className="select"
-                value={invite.title}
-                onChange={(event) => updateInvite('title', event.target.value)}
-              >
-                {['Lecturer', 'Senior Lecturer', 'Assistant Professor', 'Associate Professor', 'Professor'].map(
-                  (title) => (
-                    <option key={title} value={title}>
-                      {title}
-                    </option>
-                  ),
-                )}
-              </select>
-            </Field>
-            <div className="field--full">
-              <label className="row" style={{ gap: 8, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  className="checkbox"
-                  checked={invite.sendWelcome}
-                  onChange={(event) => updateInvite('sendWelcome', event.target.checked)}
-                />
-                <span className="small">Send a welcome email with onboarding instructions</span>
-              </label>
-            </div>
-          </div>
-        </form>
-      </Modal>
-
-      <Modal
-        open={Boolean(selected)}
-        onClose={() => setSelected(null)}
-        title={selected?.name ?? 'Teacher'}
-        subtitle={selected ? `${selected.title} · ${selected.department}` : ''}
-        icon="graduation"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setSelected(null)}>
-              Close
-            </Button>
-            <Button
-              variant="primary"
-              icon="mail"
-              onClick={() => {
-                toast({ title: 'Message sent', text: `A message was delivered to ${selected?.email}.` })
-                setSelected(null)
-              }}
-            >
-              Send message
-            </Button>
-          </>
-        }
-      >
-        {selected && (
-          <div className="stack" style={{ gap: 14 }}>
-            <div className="row" style={{ gap: 12 }}>
-              <Avatar name={selected.name} size="lg" color={selected.color} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="strong">{selected.email}</div>
-                <div className="tiny muted">Last active {selected.lastActive}</div>
-              </div>
-              <Badge tone={statusMeta[selected.status]?.tone ?? 'slate'} dot>
-                {statusMeta[selected.status]?.label ?? selected.status}
-              </Badge>
-            </div>
-
-            <div className="grid grid-3" style={{ gap: 10 }}>
-              {[
-                ['Classes', selected.classes],
-                ['Students', selected.students],
-                ['Attendance', selected.rate ? `${selected.rate}%` : '—'],
-              ].map(([label, value]) => (
-                <div className="card" key={label} style={{ padding: 12, boxShadow: 'none' }}>
-                  <div className="mini-label">{label}</div>
-                  <div className="stat-card__value" style={{ fontSize: 20 }}>
-                    {value}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div>
-              <div className="mini-label" style={{ marginBottom: 7 }}>
-                Attendance trend
-              </div>
-              <div className="row row--between" style={{ marginBottom: 5 }}>
-                <span className="tiny muted">This term</span>
-                <span className={cn('trend', selected.rate >= 90 ? 'trend--up' : 'trend--down')}>
-                  <Icon name={selected.rate >= 90 ? 'arrowUpRight' : 'arrowDownRight'} size={11} />
-                  {selected.rate >= 90 ? 'Above target' : 'Needs review'}
-                </span>
-              </div>
-              <Progress
-                value={selected.rate}
-                tone={selected.rate >= 90 ? 'green' : selected.rate >= 80 ? 'amber' : 'red'}
-                size="lg"
-              />
-            </div>
-
-            <div className="info-banner">
-              <Icon name="info" size={15} className="info-banner__icon" />
-              Profile changes and access reviews are recorded in the institution audit log.
-            </div>
-          </div>
         )}
-      </Modal>
+      </Card>
+
+      <div className="row between mt-16" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <span className="xs muted-2">Suspending a teacher blocks new sign-ins but preserves their classes and attendance history.</span>
+        <span className="xs muted-2">Invited teachers join automatically on first sign-in.</span>
+      </div>
+
+      <TeacherModal
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        teacher={editing}
+        onSaved={teachers.reload}
+      />
     </>
   )
 }

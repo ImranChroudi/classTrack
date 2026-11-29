@@ -1,564 +1,400 @@
-import { useMemo, useState } from 'react'
-import { Icon } from '../../components/Icons'
-import { Badge, Button, Field, Modal, useToast } from '../../components/ui'
-import { PageHeader } from '../../components/Layout'
-import { classes, timetable, weekdays } from '../../data/mockData'
-import { cn } from '../../lib/utils'
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import {
+  CalendarDays,
+  CalendarPlus,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Download,
+  FileUp,
+  LayoutGrid,
+  List,
+  MoreHorizontal,
+  Plus,
+  Sparkles,
+  Users,
+} from 'lucide-react'
+import { useAuthContext } from '../../lib/auth'
+import { useAsync } from '../../lib/hooks'
+import { CLASS_TONE, TIME_SLOTS } from '../../lib/constants'
+import {
+  addDays,
+  durationMinutes,
+  fmtDate,
+  fmtDuration,
+  fmtTime,
+  weekDays,
+  weekStart,
+} from '../../lib/utils'
+import { exportSessionsExcel } from '../../lib/exports'
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  LinkButton,
+  Menu,
+  MenuItem,
+  PageHeader,
+  Segmented,
+  Select,
+  SessionStatusBadge,
+  Skeleton,
+  StatCard,
+  useToast,
+} from '../../components/ui'
+import {
+  CancelSessionModal,
+  RescheduleModal,
+  SessionDetailDrawer,
+  SessionFormModal,
+} from '../../components/SessionModals'
+import { TimetableImport } from '../../components/TimetableImport'
 
-const START_MIN = 8 * 60
-const END_MIN = 18 * 60
-const ROW_MIN = 30
-const TOTAL_ROWS = (END_MIN - START_MIN) / ROW_MIN
-
-const weeks = [
-  { label: 'Nov 16 – 20, 2026', dates: [16, 17, 18, 19, 20], today: false },
-  { label: 'Nov 23 – 27, 2026', dates: [23, 24, 25, 26, 27], today: true },
-  { label: 'Nov 30 – Dec 4, 2026', dates: [30, 1, 2, 3, 4], today: false },
-]
-
-function toMinutes(time) {
-  const [hours, minutes] = time.split(':').map(Number)
-  return hours * 60 + minutes
-}
-
-function rowFor(minutes) {
-  return (minutes - START_MIN) / ROW_MIN + 2
-}
-
-const extractedRows = [
-  { code: 'CS-305', title: 'Database Systems', day: 'Mon', time: '11:00 – 12:30', room: 'Lab C-112', confidence: 98 },
-  { code: 'CS-220', title: 'Web Engineering', day: 'Mon', time: '14:00 – 15:30', room: 'Lab C-105', confidence: 96 },
-  { code: 'CS-301', title: 'Advanced Data Structures', day: 'Tue', time: '09:00 – 10:30', room: 'B-204', confidence: 91 },
-  { code: 'CS-410', title: 'Human-Computer Interaction', day: 'Wed', time: '14:00 – 15:30', room: 'A-310', confidence: 74 },
-]
-
-const manualDefaults = { classId: 'cs301', day: 'Mon', start: '09:00', end: '10:30', room: 'B-204' }
-
-export default function TeacherTimetable() {
+export default function Timetable() {
+  const auth = useAuthContext()
+  const navigate = useNavigate()
   const toast = useToast()
-  const [weekIndex, setWeekIndex] = useState(1)
-  const [modalOpen, setModalOpen] = useState(false)
-  const [mode, setMode] = useState('choose')
-  const [fileName, setFileName] = useState('')
-  const [extracted, setExtracted] = useState(false)
-  const [manual, setManual] = useState(manualDefaults)
+  const [params, setParams] = useSearchParams()
+  const [weekOffset, setWeekOffset] = useState(0)
+  const [classId, setClassId] = useState(params.get('class') ?? '')
+  const [view, setView] = useState('week')
+  const [formOpen, setFormOpen] = useState(false)
+  const [quickCreate, setQuickCreate] = useState(null)
+  const [importOpen, setImportOpen] = useState(false)
+  const [detailSession, setDetailSession] = useState(null)
+  const [reschedule, setReschedule] = useState({ open: false, session: null, mode: 'reschedule' })
+  const [cancelTarget, setCancelTarget] = useState(null)
 
-  const week = weeks[weekIndex]
-  const now = { hour: 9, minute: 42 }
-  const nowMinutes = now.hour * 60 + now.minute
-  const nowRow = Math.floor(rowFor(nowMinutes))
-  const nowOffset = ((nowMinutes - START_MIN) % ROW_MIN) / ROW_MIN * 36
+  const start = useMemo(() => weekStart(addDays(new Date(), weekOffset * 7)), [weekOffset])
+  const days = useMemo(() => weekDays(start), [start])
+  const from = fmtDate(days[0], 'yyyy-MM-dd')
+  const to = fmtDate(addDays(days[6], 1), 'yyyy-MM-dd')
 
-  const hours = useMemo(
-    () => Array.from({ length: (END_MIN - START_MIN) / 60 }, (_, index) => 8 + index),
-    [],
+  const classes = useAsync(
+    () => auth.backend.listClasses(),
+    [auth.backend, auth.profile?.id],
+    { initialData: [] },
   )
 
-  const openImport = (initialMode = 'choose') => {
-    setMode(initialMode)
-    setFileName('')
-    setExtracted(false)
-    setManual(manualDefaults)
-    setModalOpen(true)
+  const sessions = useAsync(
+    () => auth.backend.listSessions({ from, to, classId: classId || undefined }),
+    [auth.backend, auth.profile?.id, from, to, classId],
+    { initialData: [] },
+  )
+
+  useEffect(() => {
+    const next = new URLSearchParams(params)
+    if (classId) next.set('class', classId)
+    else next.delete('class')
+    if (next.toString() !== params.toString()) setParams(next, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [classId])
+
+  const items = sessions.data ?? []
+
+  const rows = useMemo(() => {
+    const slots = TIME_SLOTS.map((slot) => ({ ...slot }))
+    items.forEach((session) => {
+      const startTime = fmtTime(session.starts_at)
+      if (!slots.some((slot) => slot.start === startTime)) {
+        slots.push({ start: startTime, end: fmtTime(session.ends_at) })
+      }
+    })
+    return slots.sort((a, b) => a.start.localeCompare(b.start))
+  }, [items])
+
+  const stats = useMemo(() => {
+    const totalMinutes = items.reduce((total, session) => total + durationMinutes(session.starts_at, session.ends_at), 0)
+    const classIds = new Set(items.map((session) => session.class_id))
+    const past = items.filter((session) => session.status === 'completed' || session.is_past)
+    const marked = past.filter((session) => session.has_attendance)
+    return {
+      sessions: items.length,
+      hours: totalMinutes / 60,
+      classes: classIds.size,
+      completion: past.length ? Math.round((marked.length / past.length) * 100) : 0,
+    }
+  }, [items])
+
+  const openQuickCreate = (day, row) => {
+    setQuickCreate({
+      defaultDate: fmtDate(day, 'yyyy-MM-dd'),
+      defaultStart: row.start,
+      defaultEnd: row.end,
+    })
+    setFormOpen(true)
   }
 
-  const primaryLabel =
-    mode === 'manual'
-      ? 'Add session'
-      : mode === 'image'
-        ? fileName
-          ? 'Import 11 sessions'
-          : 'Choose a file'
-        : extracted
-          ? 'Import 8 sessions'
-          : 'Parse schedule'
+  const openCreate = () => {
+    setQuickCreate(null)
+    setFormOpen(true)
+  }
 
-  const handlePrimary = () => {
-    if (mode === 'manual') {
-      toast({ title: 'Session added', text: `${manual.day} ${manual.start}–${manual.end} · Room ${manual.room}` })
-      setModalOpen(false)
-      return
-    }
-    if (mode === 'image') {
-      if (!fileName) {
-        setFileName('timetable-fall-2026.png')
-        return
-      }
-      toast({ title: 'Timetable imported', text: '11 sessions added. 2 low-confidence entries need review.' })
-      setModalOpen(false)
-      return
-    }
-    if (mode === 'structured') {
-      if (!extracted) {
-        setExtracted(true)
-        return
-      }
-      toast({ title: 'Timetable imported', text: '8 sessions created from structured text.' })
-      setModalOpen(false)
+  const handleAction = (action, session) => {
+    setDetailSession(null)
+    if (action === 'cancel') setCancelTarget(session)
+    else setReschedule({ open: true, session, mode: action })
+  }
+
+  const reloadAll = () => {
+    sessions.reload()
+    classes.reload()
+  }
+
+  const exportWeek = () => {
+    try {
+      exportSessionsExcel({ sessions: items, filename: `classtrack-timetable-${from}` })
+      toast.success('Timetable exported', `${items.length} sessions`)
+    } catch (error) {
+      toast.error('Nothing to export', error.message)
     }
   }
+
+  const weekLabel = `${fmtDate(days[0], 'd MMM')} – ${fmtDate(days[6], 'd MMM yyyy')}`
 
   return (
     <>
       <PageHeader
-        eyebrow="Scheduling"
+        eyebrow="Weekly schedule"
         title="Timetable"
-        subtitle="Your weekly teaching schedule. Import from a photo, paste structured text, or add sessions manually."
+        subtitle="Your teaching week, with schedule changes and AI-assisted imports."
         actions={
           <>
-            <Button icon="plus" onClick={() => openImport('manual')}>
-              Add session
-            </Button>
-            <Button variant="primary" icon="upload" onClick={() => openImport('choose')}>
-              Import timetable
-            </Button>
+            <Button variant="secondary" size="sm" icon={FileUp} onClick={() => setImportOpen(true)}>Import</Button>
+            <Button variant="secondary" size="sm" icon={Download} onClick={exportWeek} disabled={!items.length}>Export</Button>
+            <Button variant="primary" size="sm" icon={CalendarPlus} onClick={openCreate}>Schedule session</Button>
           </>
         }
       />
 
-      <section className="card card--flush">
-        <div className="card__header card__header--bordered" style={{ alignItems: 'center' }}>
-          <div className="row" style={{ gap: 10 }}>
-            <div className="row" style={{ gap: 2 }}>
-              <button
-                type="button"
-                className="icon-btn icon-btn--bordered"
-                aria-label="Previous week"
-                onClick={() => setWeekIndex(Math.max(0, weekIndex - 1))}
-                disabled={weekIndex === 0}
-              >
-                <Icon name="chevronLeft" size={15} />
-              </button>
-              <button
-                type="button"
-                className="icon-btn icon-btn--bordered"
-                aria-label="Next week"
-                onClick={() => setWeekIndex(Math.min(weeks.length - 1, weekIndex + 1))}
-                disabled={weekIndex === weeks.length - 1}
-              >
-                <Icon name="chevronRight" size={15} />
-              </button>
-            </div>
-            <div>
-              <h3 className="card__title">{week.label}</h3>
-              <p className="card__sub">
-                {week.today ? 'Week 13 · Current week' : 'Week 12 / 14 · Fall 2026'}
-              </p>
-            </div>
-            {week.today && <Badge tone="blue">This week</Badge>}
-          </div>
-
-          <div className="row" style={{ gap: 8 }}>
-            <div className="tt-legend">
-              {classes.filter((item) => item.status === 'active').map((item) => (
-                <span key={item.id}>
-                  <i style={{ background: item.color }} />
-                  {item.code}
-                </span>
-              ))}
-            </div>
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="calendar"
-              onClick={() => setWeekIndex(1)}
-              disabled={weekIndex === 1}
-            >
-              Today
-            </Button>
-          </div>
-        </div>
-
-        <div
-          className="timetable"
-          style={{ gridTemplateRows: `48px repeat(${TOTAL_ROWS}, 36px)` }}
-          aria-label="Weekly timetable"
-        >
-          <div className="tt-corner" />
-          {weekdays.map((day, index) => (
-            <div
-              key={day}
-              className={cn('tt-dayhead', week.today && day === 'Thu' && 'is-today')}
-              style={{ gridColumn: index + 2, gridRow: 1 }}
-            >
-              <span className="tt-dayhead__name">{day}</span>
-              <span className="tt-dayhead__date">{week.dates[index]}</span>
-            </div>
-          ))}
-
-          {hours.map((hour) => (
-            <div
-              key={`time-${hour}`}
-              className="tt-time"
-              style={{ gridRow: (hour - 8) * 2 + 2, gridColumn: 1 }}
-            >
-              {String(hour).padStart(2, '0')}:00
-            </div>
-          ))}
-
-          {hours.map((hour) => (
-            <div
-              key={`line-${hour}`}
-              className="tt-cell-line"
-              style={{ gridRow: (hour - 8) * 2 + 2, gridColumn: '2 / -1' }}
-            />
-          ))}
-
-          {weekdays.map((day, index) => (
-            <div key={`col-${day}`} className="tt-col-line" style={{ gridColumn: index + 2 }} />
-          ))}
-
-          {timetable.map((entry) => {
-            const dayIndex = weekdays.indexOf(entry.day)
-            const startRow = rowFor(toMinutes(entry.start))
-            const endRow = rowFor(toMinutes(entry.end))
-            const isLive = week.today && entry.day === 'Thu' && entry.classId === 'cs301'
-            return (
-              <button
-                key={entry.id}
-                type="button"
-                className={cn('tt-session', isLive && 'is-live')}
-                style={{
-                  gridColumn: dayIndex + 2,
-                  gridRow: `${startRow} / ${endRow}`,
-                  '--session-color': entry.color,
-                  '--session-bg': entry.tint,
-                }}
-                onClick={() =>
-                  isLive
-                    ? (window.location.hash = '/teacher/attendance')
-                    : toast({ type: 'info', title: `${entry.code} · ${entry.day}`, text: `${entry.start}–${entry.end} · ${entry.room}` })
-                }
-              >
-                <div className="tt-session__code">{entry.code}</div>
-                <div className="tt-session__title">{entry.title}</div>
-                <div className="tt-session__meta">
-                  {entry.start}–{entry.end} · {entry.room}
-                </div>
-              </button>
-            )
-          })}
-
-          {week.today && (
-            <div
-              className="tt-nowline"
-              style={{ gridRow: nowRow, gridColumn: '2 / -1', transform: `translateY(${nowOffset}px)` }}
-            >
-              <span className="tt-nowline__label">09:42</span>
-            </div>
-          )}
-        </div>
-
-        <div className="agenda-list">
-          {weekdays.map((day, index) => {
-            const daySessions = timetable.filter((entry) => entry.day === day)
-            if (!daySessions.length) return null
-            return (
-              <div key={day}>
-                <div className="agenda-day">
-                  {day} · Nov {week.dates[index]}
-                </div>
-                {daySessions.map((entry) => (
-                  <div className="agenda-item" key={entry.id}>
-                    <div className="agenda-item__time">
-                      {entry.start}
-                      <br />
-                      {entry.end}
-                    </div>
-                    <div className="agenda-item__main">
-                      <div className="agenda-item__title">
-                        <span style={{ color: entry.color }}>{entry.code}</span> · {entry.title}
-                      </div>
-                      <div className="agenda-item__meta">
-                        Room {entry.room}
-                      </div>
-                    </div>
-                    <Icon name="chevronRight" size={15} className="muted" />
-                  </div>
-                ))}
-              </div>
-            )
-          })}
-        </div>
-
-        <div className="card__footer">
-          <span className="tiny muted">
-            <Icon name="clock" size={12} className="inline-icon" /> 9 sessions · 13.5 teaching hours this week
-          </span>
-          <span className="row tiny muted" style={{ gap: 6 }}>
-            <span className="status-dot" /> All rooms confirmed
-          </span>
-        </div>
-      </section>
-
-      <div className="grid grid-3 mt-20">
-        <section className="card">
-          <div className="card__body">
-            <div className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
-              <span className="stat-card__icon stat-card__icon--blue">
-                <Icon name="camera" size={17} />
-              </span>
-              <div>
-                <div className="strong" style={{ fontSize: 13 }}>Import from a photo</div>
-                <p className="tiny muted mt-4">
-                  Upload a scan or photo of your faculty timetable. Review AI-extracted entries before
-                  anything is saved.
-                </p>
-                <button type="button" className="card-link mt-8" style={{ border: 0, background: 'none', padding: 0 }} onClick={() => openImport('image')}>
-                  Upload image <Icon name="arrowRight" size={12} />
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-        <section className="card">
-          <div className="card__body">
-            <div className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
-              <span className="stat-card__icon stat-card__icon--purple">
-                <Icon name="sparkles" size={17} />
-              </span>
-              <div>
-                <div className="strong" style={{ fontSize: 13 }}>Paste structured text</div>
-                <p className="tiny muted mt-4">
-                  Copy your schedule from an email or spreadsheet. We normalize days, times and rooms.
-                </p>
-                <button type="button" className="card-link mt-8" style={{ border: 0, background: 'none', padding: 0 }} onClick={() => openImport('structured')}>
-                  Paste schedule <Icon name="arrowRight" size={12} />
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-        <section className="card">
-          <div className="card__body">
-            <div className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
-              <span className="stat-card__icon stat-card__icon--green">
-                <Icon name="calendarPlus" size={17} />
-              </span>
-              <div>
-                <div className="strong" style={{ fontSize: 13 }}>Add manually</div>
-                <p className="tiny muted mt-4">
-                  Create a single recurring session with full control over the day, time and room.
-                </p>
-                <button type="button" className="card-link mt-8" style={{ border: 0, background: 'none', padding: 0 }} onClick={() => openImport('manual')}>
-                  Add session <Icon name="arrowRight" size={12} />
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
+      <div className="stat-grid mb-20">
+        <StatCard label="Sessions this week" value={stats.sessions} icon={CalendarDays} foot={classId ? classes.data.find((item) => item.id === classId)?.code : 'all classes'} />
+        <StatCard label="Teaching hours" value={fmtDuration(stats.hours * 60)} icon={Clock} tone="blue" foot="scheduled contact time" />
+        <StatCard label="Classes" value={stats.classes} icon={Users} tone="green" foot="on this week's grid" />
+        <StatCard label="Registers completed" value={stats.completion} unit="%" icon={Sparkles} tone="amber" foot="past sessions marked" />
       </div>
 
-      <Modal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={mode === 'choose' ? 'Import timetable' : mode === 'manual' ? 'Add a session' : mode === 'image' ? 'Import from image' : 'Import structured text'}
-        subtitle={
-          mode === 'choose'
-            ? 'Choose how you want to bring your schedule into ClassTrack.'
-            : mode === 'manual'
-              ? 'Create a recurring weekly session for one of your classes.'
-              : mode === 'image'
-                ? 'Upload a photo, scan or PDF. AI extracts entries for your review.'
-                : 'Paste text from an email, document or spreadsheet.'
-        }
-        icon={mode === 'image' ? 'camera' : mode === 'structured' ? 'sparkles' : mode === 'manual' ? 'calendarPlus' : 'upload'}
-        width="wide"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setModalOpen(false)}>Cancel</Button>
-            {mode !== 'choose' && (
-              <Button variant="primary" icon={mode === 'manual' ? 'plus' : 'check'} onClick={handlePrimary}>
-                {primaryLabel}
-              </Button>
-            )}
-          </>
-        }
-      >
-        {mode === 'choose' && (
-          <div className="stack" style={{ gap: 10 }}>
-            <button type="button" className="import-option" onClick={() => setMode('image')}>
-              <span className="import-option__icon"><Icon name="image" size={18} /></span>
-              <span>
-                <span className="import-option__title">
-                  Image-based AI import <Badge tone="purple">AI</Badge>
-                </span>
-                <span className="import-option__text">
-                  Photo, screenshot, scan or PDF. Best for the timetable poster on your office wall.
-                </span>
-              </span>
-              <Icon name="chevronRight" size={16} className="muted" style={{ marginLeft: 'auto' }} />
-            </button>
-
-            <button type="button" className="import-option" onClick={() => setMode('structured')}>
-              <span className="import-option__icon"><Icon name="sparkles" size={18} /></span>
-              <span>
-                <span className="import-option__title">
-                  Structured AI import <Badge tone="purple">AI</Badge>
-                </span>
-                <span className="import-option__text">
-                  Paste free text or JSON. We normalize weekdays, times and room codes automatically.
-                </span>
-              </span>
-              <Icon name="chevronRight" size={16} className="muted" style={{ marginLeft: 'auto' }} />
-            </button>
-
-            <button type="button" className="import-option" onClick={() => setMode('manual')}>
-              <span className="import-option__icon"><Icon name="calendarPlus" size={18} /></span>
-              <span>
-                <span className="import-option__title">Manual entry</span>
-                <span className="import-option__text">
-                  Add one session at a time with full control over the schedule.
-                </span>
-              </span>
-              <Icon name="chevronRight" size={16} className="muted" style={{ marginLeft: 'auto' }} />
-            </button>
-
-            <div className="info-banner mt-8">
-              <Icon name="shield" size={15} className="info-banner__icon" />
-              AI never writes directly to your timetable. You review every entry and conflicts are
-              flagged before import.
-            </div>
+      <Card>
+        <div className="table-toolbar">
+          <div className="week-nav">
+            <IconButton label="Previous week" icon={ChevronLeft} onClick={() => setWeekOffset((value) => value - 1)} />
+            <span className="week-label">{weekLabel}</span>
+            <IconButton label="Next week" icon={ChevronRight} onClick={() => setWeekOffset((value) => value + 1)} />
+            <Button variant="ghost" size="sm" onClick={() => setWeekOffset(0)}>This week</Button>
           </div>
-        )}
+          <div className="grow" />
+          <div className="toolbar-filter">
+            <Select value={classId} onChange={(event) => setClassId(event.target.value)} className="select-sm" aria-label="Filter by class">
+              <option value="">All classes</option>
+              {(classes.data ?? []).map((klass) => (
+                <option key={klass.id} value={klass.id}>{klass.code}</option>
+              ))}
+            </Select>
+            <Segmented
+              ariaLabel="Timetable view"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: 'week', label: 'Week', icon: LayoutGrid },
+                { value: 'list', label: 'List', icon: List },
+              ]}
+            />
+          </div>
+        </div>
 
-        {mode === 'manual' && (
-          <div className="form-grid">
-            <Field label="Class" full>
-              <select
-                className="select"
-                value={manual.classId}
-                onChange={(event) => setManual((current) => ({ ...current, classId: event.target.value }))}
-              >
-                {classes.filter((item) => item.status === 'active').map((item) => (
-                  <option key={item.id} value={item.id}>{item.code} · {item.title}</option>
+        {sessions.loading && !sessions.data ? (
+          <div style={{ padding: 20 }}>
+            <Skeleton style={{ height: 420, borderRadius: 12 }} />
+          </div>
+        ) : sessions.error ? (
+          <div style={{ padding: 20 }}>
+            <ErrorState title="Could not load your timetable" message={sessions.error.message} onRetry={sessions.reload} />
+          </div>
+        ) : view === 'week' ? (
+          <div style={{ padding: 16 }}>
+            <div className="timetable-scroll">
+              <div className="timetable" style={{ gridTemplateColumns: '64px repeat(6, minmax(0, 1fr))' }}>
+                <div className="tt-head" style={{ borderLeft: 0 }}>
+                  <div className="tt-day">Week</div>
+                  <div className="tt-date">{fmtDate(days[0], 'yyyy')}</div>
+                </div>
+                {days.map((day) => (
+                  <div key={day.toISOString()} className={`tt-head ${fmtDate(day, 'yyyy-MM-dd') === fmtDate(new Date(), 'yyyy-MM-dd') ? 'today' : ''}`}>
+                    <div className="tt-day">{fmtDate(day, 'EEE')}</div>
+                    <div className="tt-date">{fmtDate(day, 'd MMM')}</div>
+                  </div>
                 ))}
-              </select>
-            </Field>
-            <Field label="Day">
-              <select
-                className="select"
-                value={manual.day}
-                onChange={(event) => setManual((current) => ({ ...current, day: event.target.value }))}
-              >
-                {weekdays.map((day) => <option key={day} value={day}>{day}</option>)}
-              </select>
-            </Field>
-            <Field label="Room">
-              <input
-                className="input"
-                value={manual.room}
-                onChange={(event) => setManual((current) => ({ ...current, room: event.target.value }))}
-              />
-            </Field>
-            <Field label="Starts">
-              <input
-                className="input"
-                type="time"
-                value={manual.start}
-                onChange={(event) => setManual((current) => ({ ...current, start: event.target.value }))}
-              />
-            </Field>
-            <Field label="Ends">
-              <input
-                className="input"
-                type="time"
-                value={manual.end}
-                onChange={(event) => setManual((current) => ({ ...current, end: event.target.value }))}
-              />
-            </Field>
-            <div className="field--full">
-              <div className="info-banner">
-                <Icon name="info" size={15} className="info-banner__icon" />
-                This session will repeat weekly for the rest of Fall 2026. Existing sessions are not
-                affected.
+
+                {rows.map((row) => (
+                  <div key={row.start} style={{ display: 'contents' }}>
+                    <div className="tt-time">
+                      <div>{row.start}</div>
+                      <div style={{ opacity: 0.65 }}>{row.end}</div>
+                    </div>
+                    {days.map((day) => {
+                      const cellSessions = items.filter(
+                        (session) =>
+                          fmtDate(session.starts_at, 'yyyy-MM-dd') === fmtDate(day, 'yyyy-MM-dd') &&
+                          fmtTime(session.starts_at) === row.start,
+                      )
+                      return (
+                        <div key={`${day.toISOString()}-${row.start}`} className="tt-cell">
+                          {cellSessions.length ? (
+                            cellSessions.map((session) => {
+                              const tone = CLASS_TONE[session.class_color] ?? CLASS_TONE.indigo
+                              const statusClass = session.status === 'cancelled' ? 'cancelled' : session.status === 'postponed' ? 'postponed' : session.status === 'completed' ? 'completed' : ''
+                              return (
+                                <button
+                                  key={session.id}
+                                  type="button"
+                                  className={`tt-event ${statusClass}`}
+                                  onClick={() => setDetailSession(session)}
+                                  style={!statusClass ? { background: tone.bg, borderLeftColor: tone.fg, color: tone.fg } : undefined}
+                                  title={`${session.module_name} · ${session.class_code}`}
+                                >
+                                  <div className="te-time">{fmtTime(session.starts_at)} – {fmtTime(session.ends_at)}</div>
+                                  <div className="te-name">{session.module_name}</div>
+                                  <div className="te-room">{session.class_code}{session.room ? ` · ${session.room}` : ''}</div>
+                                </button>
+                              )
+                            })
+                          ) : (
+                            <button
+                              type="button"
+                              className="tt-empty-hint"
+                              style={{ border: 0, background: 'none', width: '100%' }}
+                              onClick={() => openQuickCreate(day, row)}
+                              aria-label={`Add session ${fmtDate(day, 'EEEE')} at ${row.start}`}
+                            >
+                              <Plus size={14} />
+                            </button>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                ))}
               </div>
             </div>
+            <div className="row between mt-12" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <span className="xs muted-2">Click an empty slot to schedule a session. Click a session to reschedule, postpone or cancel it.</span>
+              <span className="xs muted-2">Mon–Sun · Africa/Casablanca</span>
+            </div>
           </div>
-        )}
-
-        {mode === 'image' && (
-          <>
-            {!fileName ? (
-              <button type="button" className="dropzone w-full" onClick={() => setFileName('timetable-fall-2026.png')}>
-                <div className="dropzone__icon"><Icon name="image" size={22} /></div>
-                <div className="dropzone__title">Drop a timetable image here, or browse</div>
-                <div className="dropzone__text">PNG, JPG, WEBP or PDF · up to 10 MB</div>
-                <div className="dropzone__formats">Max 10 pages per upload</div>
-              </button>
-            ) : (
-              <>
-                <div className="row row--between" style={{ padding: '10px 12px', border: '1px solid var(--border)', borderRadius: 10, background: 'var(--surface-3)' }}>
-                  <div className="row" style={{ gap: 9 }}>
-                    <span className="stat-card__icon stat-card__icon--blue" style={{ width: 32, height: 32 }}>
-                      <Icon name="image" size={16} />
-                    </span>
-                    <div>
-                      <div className="small strong">{fileName}</div>
-                      <div className="tiny muted">1.4 MB · extracted just now</div>
-                    </div>
-                  </div>
-                  <Badge tone="green" dot>11 sessions found</Badge>
-                </div>
-
-                <div className="info-banner info-banner--amber mt-16">
-                  <Icon name="alertTriangle" size={15} className="info-banner__icon" />
-                  Two entries have low confidence. Review the highlighted rows before importing.
-                </div>
-
-                <div className="mt-16">
-                  {extractedRows.map((row) => (
-                    <div className="extract-row" key={`${row.code}-${row.day}`}>
-                      <Badge tone="slate">{row.day}</Badge>
-                      <div style={{ minWidth: 0 }}>
-                        <div className="strong" style={{ fontSize: 12 }}>{row.code} · {row.title}</div>
-                        <div className="tiny muted">{row.time} · {row.room}</div>
+        ) : items.length ? (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Session</th>
+                  <th>Class</th>
+                  <th>Room</th>
+                  <th>Status</th>
+                  <th className="num">Attendance</th>
+                  <th aria-label="Actions" />
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((session) => (
+                  <tr key={session.id}>
+                    <td>
+                      <div className="cell-strong">{session.module_name}</div>
+                      <div className="cell-sub">{fmtDate(session.starts_at, 'EEE d MMM')} · {fmtTime(session.starts_at)} – {fmtTime(session.ends_at)}</div>
+                    </td>
+                    <td><Badge tone="outline">{session.class_code}</Badge></td>
+                    <td>{session.room ?? '—'}</td>
+                    <td><SessionStatusBadge status={session.status} /></td>
+                    <td className="num">{session.has_attendance ? `${session.attendance_rate}%` : '—'}</td>
+                    <td>
+                      <div className="actions">
+                        {session.status !== 'cancelled' ? (
+                          <LinkButton to={`/teacher/attendance/${session.id}`} variant="secondary" size="sm">Attendance</LinkButton>
+                        ) : null}
+                        <Menu button={<IconButton label={`Actions for ${session.module_name}`} icon={MoreHorizontal} />}>
+                          <MenuItem onClick={() => setDetailSession(session)}>Session details</MenuItem>
+                          <MenuItem onClick={() => handleAction('reschedule', session)}>Reschedule</MenuItem>
+                          <MenuItem onClick={() => handleAction('postpone', session)}>Postpone</MenuItem>
+                          <MenuItem danger onClick={() => handleAction('cancel', session)}>Cancel session</MenuItem>
+                        </Menu>
                       </div>
-                      <span className={cn('confidence', row.confidence < 80 && 'confidence--mid')}>
-                        {row.confidence}%
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </>
-        )}
-
-        {mode === 'structured' && (
-          <>
-            <Field
-              label="Paste your schedule"
-              hint="One entry per line. Natural language and JSON both work."
-            >
-              <textarea
-                className="textarea"
-                style={{ minHeight: 170, fontFamily: 'var(--mono)', fontSize: 11.5 }}
-                defaultValue={`Mon 11:00-12:30  CS-305 Database Systems  Lab C-112\nMon 14:00-15:30  CS-220 Web Engineering  Lab C-105\nTue 09:00-10:30  CS-301 Advanced Data Structures  B-204\nWed 14:00-15:30  CS-410 Human-Computer Interaction  A-310\nThu 16:00-17:30  CS-499 Capstone Project  Studio D-201`}
-              />
-            </Field>
-
-            {extracted && (
-              <div className="mt-16">
-                <div className="row row--between mb-8">
-                  <span className="mini-label">8 sessions parsed</span>
-                  <Badge tone="green" dot>No conflicts</Badge>
-                </div>
-                {extractedRows.slice(0, 3).map((row) => (
-                  <div className="extract-row" key={`text-${row.code}`}>
-                    <Badge tone="slate">{row.day}</Badge>
-                    <div style={{ minWidth: 0 }}>
-                      <div className="strong" style={{ fontSize: 12 }}>{row.code} · {row.title}</div>
-                      <div className="tiny muted">{row.time} · {row.room}</div>
-                    </div>
-                    <span className="confidence">Reviewed</span>
-                  </div>
+                    </td>
+                  </tr>
                 ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState
+            icon={CalendarDays}
+            title="Nothing scheduled this week"
+            description="Schedule a session manually or import your weekly timetable from an image or spreadsheet."
+            action={
+              <div className="row gap-8">
+                <Button variant="secondary" icon={FileUp} onClick={() => setImportOpen(true)}>Import timetable</Button>
+                <Button variant="primary" icon={CalendarPlus} onClick={openCreate}>Schedule session</Button>
               </div>
-            )}
-          </>
+            }
+          />
         )}
-      </Modal>
+      </Card>
+
+      <div className="row between mt-16" style={{ flexWrap: 'wrap', gap: 10 }}>
+        <div className="row gap-12 small muted">
+          <span className="row gap-6"><span className="status-dot present" /> Completed</span>
+          <span className="row gap-6"><span className="status-dot late" /> Postponed</span>
+          <span className="row gap-6"><span className="status-dot cancelled" /> Cancelled</span>
+        </div>
+        <LinkButton to="/teacher/attendance" variant="ghost" size="sm">Open attendance list</LinkButton>
+      </div>
+
+      <SessionFormModal
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        classes={classes.data ?? []}
+        defaultClassId={classId || undefined}
+        defaultDate={quickCreate?.defaultDate}
+        defaultStart={quickCreate?.defaultStart}
+        defaultEnd={quickCreate?.defaultEnd}
+        onSaved={reloadAll}
+      />
+
+      <TimetableImport
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        classes={classes.data ?? []}
+        defaultClassId={classId || undefined}
+        onImported={reloadAll}
+      />
+
+      <SessionDetailDrawer
+        open={Boolean(detailSession)}
+        onClose={() => setDetailSession(null)}
+        session={detailSession}
+        onAction={handleAction}
+        onAttendance={(session) => {
+          setDetailSession(null)
+          navigate(`/teacher/attendance/${session.id}`)
+        }}
+      />
+
+      <RescheduleModal
+        open={reschedule.open}
+        onClose={() => setReschedule({ open: false, session: null, mode: 'reschedule' })}
+        session={reschedule.session}
+        mode={reschedule.mode}
+        onSaved={reloadAll}
+      />
+
+      <CancelSessionModal
+        open={Boolean(cancelTarget)}
+        onClose={() => setCancelTarget(null)}
+        session={cancelTarget}
+        onSaved={reloadAll}
+      />
     </>
   )
 }

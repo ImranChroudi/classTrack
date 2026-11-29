@@ -1,236 +1,160 @@
-import { useEffect, useState } from 'react'
-import { AppShell } from './components/Layout'
-import { navigate, pageTitles } from './lib/navigation'
-import { LogoMark } from './components/Icons'
-import { Button, EmptyState, ToastProvider } from './components/ui'
-import { AuthProvider, useAuth } from './lib/auth'
-import { DataProvider } from './lib/data'
-import Login from './pages/Login'
-import Register from './pages/Register'
-import ResetPassword from './pages/ResetPassword'
-import CheckIn from './pages/CheckIn'
+import { ClerkProvider } from '@clerk/react'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import {
+  AuthProvider,
+  ClerkIdentityProvider,
+  LocalIdentityProvider,
+  ROLE_HOME,
+  useAuthContext,
+} from './lib/auth'
+import { AppShell } from './components/layout/AppShell'
+import { ErrorState, PageLoader } from './components/ui'
+
+import Landing from './pages/public/Landing'
+import { SignInPage, SignUpPage } from './pages/public/AuthPages'
+import Onboarding from './pages/public/Onboarding'
+import PublicCheckIn from './pages/public/PublicCheckIn'
+import NotFound from './pages/public/NotFound'
+
 import TeacherDashboard from './pages/teacher/Dashboard'
-import TeacherClasses from './pages/teacher/Classes'
-import TeacherModules from './pages/teacher/Modules'
+import Classes from './pages/teacher/Classes'
 import ClassDetail from './pages/teacher/ClassDetail'
 import TeacherStudents from './pages/teacher/Students'
-import TeacherTimetable from './pages/teacher/Timetable'
-import TeacherAttendance from './pages/teacher/Attendance'
+import Timetable from './pages/teacher/Timetable'
+import AttendanceList from './pages/teacher/Attendance'
+import AttendanceSession from './pages/teacher/AttendanceSession'
 import TeacherReports from './pages/teacher/Reports'
-import Profile from './pages/teacher/Profile'
-import AdminDashboard from './pages/admin/Dashboard'
+import TeacherNotifications from './pages/teacher/Notifications'
+import TeacherSettings from './pages/teacher/Settings'
+
+import AdminOverview from './pages/admin/Overview'
 import AdminTeachers from './pages/admin/Teachers'
-import AdminMonitoring from './pages/admin/Monitoring'
+import AdminStudents from './pages/admin/Students'
+import AdminClasses from './pages/admin/Classes'
+import AdminAttendance from './pages/admin/Attendance'
 import AdminReports from './pages/admin/Reports'
+import AdminSettings from './pages/admin/Settings'
 
-function parseRoute() {
-  const hashRoute = window.location.hash.replace(/^#/, '')
-  const search = new URLSearchParams(window.location.search)
-  const queryRoute = search.get('route')
-  const raw = hashRoute.startsWith('/')
-    ? hashRoute
-    : queryRoute
-      ? queryRoute
-      : '/login'
-  const [pathPart, queryPart] = raw.split('?')
-  const query = queryRoute && raw === queryRoute ? search : new URLSearchParams(queryPart ?? '')
-  if (queryRoute && raw === queryRoute) query.delete('route')
-  return {
-    path: pathPart || '/login',
-    query,
-  }
-}
+import StudentDashboard from './pages/student/Dashboard'
+import StudentCheckIn from './pages/student/CheckIn'
+import StudentSettings from './pages/student/Settings'
 
-function documentTitle(path) {
-  if (path === '/login') return 'Sign in'
-  if (path === '/checkin') return 'Student check-in'
-  if (path.startsWith('/teacher/classes/')) return 'Class detail'
-  return pageTitles[path] ?? 'ClassTrack'
-}
-
-function NotFound({ role }) {
+function FullScreenError({ error, onRetry }) {
   return (
-    <div className="card">
-      <EmptyState
-        icon="compass"
-        title="Page not found"
-        text="The page you are looking for may have moved or no longer exists."
-        action={
-          <Button
-            variant="primary"
-            icon="arrowLeft"
-            onClick={() => navigate(role === 'admin' ? '/admin/dashboard' : '/teacher/dashboard')}
-          >
-            Back to dashboard
-          </Button>
-        }
-      />
-    </div>
-  )
-}
-
-function StandaloneNotFound() {
-  return (
-    <div className="checkin-page">
-      <a className="checkin-brand" href="#/login">
-        <LogoMark size={32} />
-        <span>
-          <span className="brand-name">
-            Class<span>Track</span>
-          </span>
-          <span className="brand-sub">Attendance platform</span>
-        </span>
-      </a>
-      <div className="checkin-card">
-        <div className="checkin-card__body">
-          <EmptyState
-            icon="compass"
-            title="Page not found"
-            text="This link is not valid. Return to the workspace to continue."
-            action={
-              <Button variant="primary" icon="arrowRight" onClick={() => navigate('/login')}>
-                Go to sign in
-              </Button>
-            }
-          />
-        </div>
+    <div className="page-loader" style={{ padding: 24 }}>
+      <div style={{ maxWidth: 460, width: '100%' }}>
+        <ErrorState
+          title="We could not load your workspace"
+          message={error?.message ?? 'Unexpected error.'}
+          onRetry={onRetry}
+        />
       </div>
     </div>
   )
 }
 
-function AccountUnavailable({ profile, profileError, signOut }) {
-  const [error, setError] = useState('')
-  const handleSignOut = async () => {
-    setError('')
-    try {
-      const { error: signOutError } = await signOut()
-      if (signOutError) setError(signOutError.message)
-      else window.location.hash = '#/login'
-    } catch (signOutError) {
-      setError(signOutError.message || 'Unable to sign out.')
-    }
+function AuthGate({ role }) {
+  const auth = useAuthContext()
+  const location = useLocation()
+
+  if (!auth.ready) return <PageLoader />
+  if (auth.error) return <FullScreenError error={auth.error} onRetry={auth.refresh} />
+  if (!auth.profile) {
+    if (auth.needsOnboarding) return <Navigate to="/onboarding" replace state={{ from: location.pathname }} />
+    return <Navigate to="/sign-in" replace />
   }
+  if (role && auth.profile.role !== role) {
+    return <Navigate to={ROLE_HOME[auth.profile.role] ?? '/app'} replace />
+  }
+  return <AppShell />
+}
 
-  const message =
-    profile?.status === 'invited'
-      ? 'Your account is awaiting activation by your institution.'
-      : profile?.status === 'suspended'
-        ? 'This account has been suspended. Contact your institution for help.'
-        : profileError || 'An active account profile could not be found. Check that the Clerk "supabase" JWT template is configured and that your profile has an active status.'
+function RoleRedirect() {
+  const auth = useAuthContext()
+  if (!auth.ready) return <PageLoader />
+  if (!auth.profile) return <Navigate to={auth.needsOnboarding ? '/onboarding' : '/sign-in'} replace />
+  return <Navigate to={ROLE_HOME[auth.profile.role] ?? '/app'} replace />
+}
 
+function OnboardingGate() {
+  const auth = useAuthContext()
+  if (!auth.ready) return <PageLoader />
+  if (auth.profile) return <Navigate to={ROLE_HOME[auth.profile.role] ?? '/app'} replace />
+  if (auth.error) return <FullScreenError error={auth.error} onRetry={auth.refresh} />
+  return <Onboarding />
+}
+
+function AppRoutes() {
   return (
-    <div className="auth">
-      <main className="auth__main">
-        <div className="auth-form">
-          <h2 className="auth-form__title">Account access unavailable</h2>
-          <p className="auth-form__sub" role="status">{message}</p>
-          {error && <p role="alert" style={{ color: '#DC2626', marginTop: 12 }}>{error}</p>}
-          <Button variant="primary" size="lg" className="btn--block" onClick={handleSignOut} style={{ marginTop: 16 }}>
-            Sign out
-          </Button>
-        </div>
-      </main>
-    </div>
+    <Routes>
+      <Route path="/" element={<Landing />} />
+      <Route path="/sign-in/*" element={<SignInPage />} />
+      <Route path="/sign-up/*" element={<SignUpPage />} />
+      <Route path="/check-in" element={<PublicCheckIn />} />
+      <Route path="/onboarding" element={<OnboardingGate />} />
+      <Route path="/app" element={<RoleRedirect />} />
+
+      <Route element={<AuthGate role="teacher" />}>
+        <Route path="/teacher" element={<Navigate to="/teacher/dashboard" replace />} />
+        <Route path="/teacher/dashboard" element={<TeacherDashboard />} />
+        <Route path="/teacher/classes" element={<Classes />} />
+        <Route path="/teacher/classes/:classId" element={<ClassDetail />} />
+        <Route path="/teacher/students" element={<TeacherStudents />} />
+        <Route path="/teacher/timetable" element={<Timetable />} />
+        <Route path="/teacher/attendance" element={<AttendanceList />} />
+        <Route path="/teacher/attendance/:sessionId" element={<AttendanceSession />} />
+        <Route path="/teacher/reports" element={<TeacherReports />} />
+        <Route path="/teacher/notifications" element={<TeacherNotifications />} />
+        <Route path="/teacher/settings" element={<TeacherSettings />} />
+      </Route>
+
+      <Route element={<AuthGate role="admin" />}>
+        <Route path="/admin" element={<Navigate to="/admin/overview" replace />} />
+        <Route path="/admin/overview" element={<AdminOverview />} />
+        <Route path="/admin/teachers" element={<AdminTeachers />} />
+        <Route path="/admin/students" element={<AdminStudents />} />
+        <Route path="/admin/classes" element={<AdminClasses />} />
+        <Route path="/admin/classes/:classId" element={<ClassDetail />} />
+        <Route path="/admin/attendance" element={<AdminAttendance />} />
+        <Route path="/admin/reports" element={<AdminReports />} />
+        <Route path="/admin/settings" element={<AdminSettings />} />
+      </Route>
+
+      <Route element={<AuthGate role="student" />}>
+        <Route path="/student" element={<Navigate to="/student/dashboard" replace />} />
+        <Route path="/student/dashboard" element={<StudentDashboard />} />
+        <Route path="/student/check-in" element={<StudentCheckIn />} />
+        <Route path="/student/settings" element={<StudentSettings />} />
+      </Route>
+
+      <Route path="*" element={<NotFound />} />
+    </Routes>
   )
 }
 
-function Workspace() {
-  const { session, profile, role, loading, profileError, signOut } = useAuth()
-  const [route, setRoute] = useState(parseRoute)
-  const { path } = route
-
-  useEffect(() => {
-    if (loading) return
-    if (!session && path !== '/login' && path !== '/register' && path !== '/checkin' && path !== '/reset') {
-      navigate('/login')
-    }
-    if (session && role && (path === '/login' || path === '/register')) {
-      navigate(role === 'admin' ? '/admin/dashboard' : role === 'teacher' ? '/teacher/dashboard' : '/checkin')
-    }
-    if (session && role === 'student' && (path.startsWith('/teacher') || path.startsWith('/admin'))) {
-      navigate('/checkin')
-    }
-    if (session && role === 'teacher' && path.startsWith('/admin')) {
-      navigate('/teacher/dashboard')
-    }
-    if (session && role === 'admin' && path.startsWith('/teacher')) {
-      navigate('/admin/dashboard')
-    }
-  }, [loading, session, role, path])
-
-  useEffect(() => {
-    const onHashChange = () => setRoute(parseRoute())
-    window.addEventListener('hashchange', onHashChange)
-    return () => window.removeEventListener('hashchange', onHashChange)
-  }, [])
-
-  useEffect(() => {
-    window.scrollTo(0, 0)
-    document.title = `${documentTitle(path)} · ClassTrack`
-  }, [path])
-
-  if (loading) {
+export default function App({ demoAuth, clerkKey }) {
+  if (demoAuth) {
     return (
-      <div className="auth" role="status">
-        <main className="auth__main">
-          <p className="auth-form__sub">Checking your account…</p>
-        </main>
-      </div>
+      <LocalIdentityProvider>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </LocalIdentityProvider>
     )
   }
 
-  // Public routes stay reachable even with an inactive/expired account so the
-  // user can sign in with a different account or use a check-in link.
-  if (path === '/login') return <Login />
-  if (path === '/register') return <Register />
-  if (path === '/reset') return <ResetPassword />
-  if (path === '/checkin') return <CheckIn initialCode={route.query.get('code') ?? ''} />
-
-  if (session && (!profile || profile.status !== 'active')) {
-    return <AccountUnavailable profile={profile} profileError={profileError} signOut={signOut} />
-  }
-
-  const isTeacher = path === '/teacher' || path.startsWith('/teacher/')
-  const isAdmin = path === '/admin' || path.startsWith('/admin/')
-  if (!isTeacher && !isAdmin) return <StandaloneNotFound />
-
-  const viewRole = isAdmin ? 'admin' : 'teacher'
-  const base = isAdmin ? '/admin' : '/teacher'
-
-  let page
-  if (path === '/teacher' || path === '/teacher/dashboard') page = <TeacherDashboard />
-  else if (path === '/teacher/classes') page = <TeacherClasses />
-  else if (path === '/teacher/modules') page = <TeacherModules />
-  else if (path.startsWith('/teacher/classes/')) {
-    page = <ClassDetail key={path} classId={path.split('/')[3]} />
-  } else if (path === '/teacher/students') page = <TeacherStudents />
-  else if (path === '/teacher/timetable') page = <TeacherTimetable />
-  else if (path === '/teacher/attendance') page = <TeacherAttendance />
-  else if (path === '/teacher/reports') page = <TeacherReports />
-  else if (path === '/teacher/profile') page = <Profile role="teacher" />
-  else if (path === '/admin' || path === '/admin/dashboard') page = <AdminDashboard />
-  else if (path === '/admin/teachers') page = <AdminTeachers />
-  else if (path === '/admin/monitoring') page = <AdminMonitoring />
-  else if (path === '/admin/reports') page = <AdminReports />
-  else if (path === '/admin/profile') page = <Profile role="admin" />
-  else page = <NotFound role={viewRole} />
-
   return (
-    <AppShell role={viewRole} route={path === base ? `${base}/dashboard` : path}>
-      {page}
-    </AppShell>
-  )
-}
-
-export default function App() {
-  return (
-    <ToastProvider>
-      <AuthProvider>
-        <DataProvider>
-          <Workspace />
-        </DataProvider>
-      </AuthProvider>
-    </ToastProvider>
+    <ClerkProvider
+      publishableKey={clerkKey}
+      afterSignOutUrl="/"
+      signInFallbackRedirectUrl="/app"
+      signUpFallbackRedirectUrl="/app"
+    >
+      <ClerkIdentityProvider>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </ClerkIdentityProvider>
+    </ClerkProvider>
   )
 }

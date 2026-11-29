@@ -1,318 +1,559 @@
 -- ============================================================================
--- ClassTrack · LOCAL DEVELOPMENT SEED (supabase db reset)
--- Apply order: 0001 core -> 0002 functions -> 0003 RLS -> this file.
--- Demo password for every seeded user: DemoPass123!
--- This file is intentionally NOT a migration: production data stays untouched.
+-- ClassTrack v2 — ISSA Casablanca demo seed
+-- ----------------------------------------------------------------------------
+-- Run after supabase/migrations/0001_classtrack_v2.sql.
+--
+-- The seed is deterministic relative to the current week: sessions are created
+-- for the previous five weeks and the next two weeks, with realistic
+-- attendance for every completed session. A live "spotlight" session is added
+-- so the teacher dashboard always has a session that can be started.
+--
+-- It is safe to re-run: the script truncates the demo institution first.
 -- ============================================================================
 
-set local search_path = public, extensions;
+begin;
+
+truncate table public.institutions cascade;
 
 -- ----------------------------------------------------------------------------
--- Institution, departments, term, holidays
+-- Institution
 -- ----------------------------------------------------------------------------
-insert into public.institutions
-  (id, name, slug, timezone, checkin_opens_minutes_before, checkin_closes_minutes_after,
-   late_after_minutes, qr_token_ttl_seconds, attendance_edit_hours,
-   risk_warning_pct, risk_critical_pct)
-values
-  ('11111111-1111-4111-8111-111111111111', 'Northbridge University', 'northbridge',
-   'Africa/Casablanca', 10, 15, 5, 4, 24, 75.00, 60.00)
-on conflict (id) do nothing;
 
-insert into public.departments (id, institution_id, name, code) values
-  ('21111111-1111-4111-8111-111111111111', '11111111-1111-4111-8111-111111111111', 'Computer Science', 'CS'),
-  ('21111111-1111-4111-8111-111111111112', '11111111-1111-4111-8111-111111111111', 'Engineering', 'ENG'),
-  ('21111111-1111-4111-8111-111111111113', '11111111-1111-4111-8111-111111111111', 'Mathematics', 'MTH')
-on conflict (id) do nothing;
-
-insert into public.terms (id, institution_id, name, starts_on, ends_on, is_active) values
-  ('31111111-1111-4111-8111-111111111111', '11111111-1111-4111-8111-111111111111',
-   'Fall 2026', date '2026-09-01', date '2026-12-20', true)
-on conflict (id) do nothing;
-
-insert into public.holidays (institution_id, name, holiday_date) values
-  ('11111111-1111-4111-8111-111111111111', 'University closed', date '2026-11-18')
-on conflict (institution_id, holiday_date) do nothing;
+insert into public.institutions (
+  id, name, short_name, city, country, academic_year, email, phone, address
+) values (
+  '11111111-1111-4111-8111-111111111111',
+  'Institut Supérieur des Sciences Appliquées',
+  'ISSA Casablanca',
+  'Casablanca',
+  'Maroc',
+  '2026–2027',
+  'contact@issa.ma',
+  '+212 5 22 00 00 00',
+  'Boulevard Mohammed V, Casablanca'
+);
 
 -- ----------------------------------------------------------------------------
--- Auth users (local only). Passwords are bcrypt-hashed with pgcrypto.
+-- Profiles: administration and teaching staff
 -- ----------------------------------------------------------------------------
-alter table auth.users disable trigger on_auth_user_created;
 
-insert into auth.users
-  (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
-   raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
-values
-  ('40000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000',
-   'authenticated', 'authenticated', 'amina.elfassi@northbridge.edu',
-   crypt('DemoPass123!', gen_salt('bf')), now(),
-   jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email'),
-                      'institution_id', '11111111-1111-4111-8111-111111111111'),
-   jsonb_build_object('first_name', 'Amina', 'last_name', 'El Fassi', 'role', 'teacher'), now(), now()),
-  ('40000000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000000',
-   'authenticated', 'authenticated', 'daniel.okafor@northbridge.edu',
-   crypt('DemoPass123!', gen_salt('bf')), now(),
-   jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email'),
-                      'institution_id', '11111111-1111-4111-8111-111111111111'),
-   jsonb_build_object('first_name', 'Daniel', 'last_name', 'Okafor', 'role', 'teacher'), now(), now()),
-  ('40000000-0000-4000-8000-000000000003', '00000000-0000-0000-0000-000000000000',
-   'authenticated', 'authenticated', 'karim.bennis@northbridge.edu',
-   crypt('DemoPass123!', gen_salt('bf')), now(),
-   jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email'),
-                      'institution_id', '11111111-1111-4111-8111-111111111111'),
-   jsonb_build_object('first_name', 'Karim', 'last_name', 'Bennis', 'role', 'admin'), now(), now()),
-  ('50000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000',
-   'authenticated', 'authenticated', 'yasmine.aitoli@student.northbridge.edu',
-   crypt('DemoPass123!', gen_salt('bf')), now(),
-   jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email'),
-                      'institution_id', '11111111-1111-4111-8111-111111111111'),
-   jsonb_build_object('first_name', 'Yasmine', 'last_name', 'Ait Ali', 'role', 'student'), now(), now()),
-  ('50000000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000000',
-   'authenticated', 'authenticated', 'omar.benjelloun@student.northbridge.edu',
-   crypt('DemoPass123!', gen_salt('bf')), now(),
-   jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email'),
-                      'institution_id', '11111111-1111-4111-8111-111111111111'),
-   jsonb_build_object('first_name', 'Omar', 'last_name', 'Benjelloun', 'role', 'student'), now(), now()),
-  ('50000000-0000-4000-8000-000000000003', '00000000-0000-0000-0000-000000000000',
-   'authenticated', 'authenticated', 'fatima.idrissi@student.northbridge.edu',
-   crypt('DemoPass123!', gen_salt('bf')), now(),
-   jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email'),
-                      'institution_id', '11111111-1111-4111-8111-111111111111'),
-   jsonb_build_object('first_name', 'Fatima Zahra', 'last_name', 'Idrissi', 'role', 'student'), now(), now()),
-  ('50000000-0000-4000-8000-000000000004', '00000000-0000-0000-0000-000000000000',
-   'authenticated', 'authenticated', 'sara.cohen@student.northbridge.edu',
-   crypt('DemoPass123!', gen_salt('bf')), now(),
-   jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email'),
-                      'institution_id', '11111111-1111-4111-8111-111111111111'),
-   jsonb_build_object('first_name', 'Sara', 'last_name', 'Cohen', 'role', 'student'), now(), now()),
-  ('50000000-0000-4000-8000-000000000005', '00000000-0000-0000-0000-000000000000',
-   'authenticated', 'authenticated', 'nour.cherkaoui@student.northbridge.edu',
-   crypt('DemoPass123!', gen_salt('bf')), now(),
-   jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email'),
-                      'institution_id', '11111111-1111-4111-8111-111111111111'),
-   jsonb_build_object('first_name', 'Nour', 'last_name', 'Cherkaoui', 'role', 'student'), now(), now()),
-  ('50000000-0000-4000-8000-000000000006', '00000000-0000-0000-0000-000000000000',
-   'authenticated', 'authenticated', 'mehdi.alaoui@student.northbridge.edu',
-   crypt('DemoPass123!', gen_salt('bf')), now(),
-   jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email'),
-                      'institution_id', '11111111-1111-4111-8111-111111111111'),
-   jsonb_build_object('first_name', 'Mehdi', 'last_name', 'Alaoui', 'role', 'student'), now(), now())
-on conflict (id) do nothing;
-
-alter table auth.users enable trigger on_auth_user_created;
-
-insert into auth.identities (id, user_id, provider_id, identity_data, provider, created_at, updated_at)
-select
-  u.id, u.id, u.id,
-  jsonb_build_object('sub', u.id::text, 'email', u.email, 'email_verified', true),
-  'email', now(), now()
-from auth.users u
-where u.id in (
-  '40000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000002',
-  '40000000-0000-4000-8000-000000000003',
-  '50000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000002',
-  '50000000-0000-4000-8000-000000000003', '50000000-0000-4000-8000-000000000004',
-  '50000000-0000-4000-8000-000000000005', '50000000-0000-4000-8000-000000000006'
-)
-on conflict do nothing;
-
--- ----------------------------------------------------------------------------
--- Profiles (public directory fields; private fields go to the tables below)
--- ----------------------------------------------------------------------------
-insert into public.profiles
-  (id, institution_id, role, first_name, last_name, email, title, department_id, status)
-values
-  ('40000000-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', 'teacher',
-   'Amina', 'El Fassi', 'amina.elfassi@northbridge.edu', 'Associate Professor',
-   '21111111-1111-4111-8111-111111111111', 'active'),
-  ('40000000-0000-4000-8000-000000000002', '11111111-1111-4111-8111-111111111111', 'teacher',
-   'Daniel', 'Okafor', 'daniel.okafor@northbridge.edu', 'Professor',
-   '21111111-1111-4111-8111-111111111113', 'active'),
-  ('40000000-0000-4000-8000-000000000003', '11111111-1111-4111-8111-111111111111', 'admin',
-   'Karim', 'Bennis', 'karim.bennis@northbridge.edu', 'Academic Operations Administrator',
-   null, 'active'),
-  ('50000000-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', 'student',
-   'Yasmine', 'Ait Ali', 'yasmine.aitoli@student.northbridge.edu', null, null, 'active'),
-  ('50000000-0000-4000-8000-000000000002', '11111111-1111-4111-8111-111111111111', 'student',
-   'Omar', 'Benjelloun', 'omar.benjelloun@student.northbridge.edu', null, null, 'active'),
-  ('50000000-0000-4000-8000-000000000003', '11111111-1111-4111-8111-111111111111', 'student',
-   'Fatima Zahra', 'Idrissi', 'fatima.idrissi@student.northbridge.edu', null, null, 'active'),
-  ('50000000-0000-4000-8000-000000000004', '11111111-1111-4111-8111-111111111111', 'student',
-   'Sara', 'Cohen', 'sara.cohen@student.northbridge.edu', null, null, 'active'),
-  ('50000000-0000-4000-8000-000000000005', '11111111-1111-4111-8111-111111111111', 'student',
-   'Nour', 'Cherkaoui', 'nour.cherkaoui@student.northbridge.edu', null, null, 'active'),
-  ('50000000-0000-4000-8000-000000000006', '11111111-1111-4111-8111-111111111111', 'student',
-   'Mehdi', 'Alaoui', 'mehdi.alaoui@student.northbridge.edu', null, null, 'active')
-on conflict (id) do nothing;
-
-insert into public.teacher_private_details (teacher_id, institution_id, phone, office, employee_no, bio) values
-  ('40000000-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111',
-   '+212 6 61 24 88 10', 'B-210, Bennett Hall', 'NB-FAC-0184',
-   'Distributed systems and learning analytics researcher.'),
-  ('40000000-0000-4000-8000-000000000002', '11111111-1111-4111-8111-111111111111',
-   '+212 6 63 11 07 42', 'A-118, Science Hall', 'NB-FAC-0207',
-   'Applied mathematics and numerical methods.')
-on conflict (teacher_id) do nothing;
-
--- ----------------------------------------------------------------------------
--- Students (institutional email + number unique per institution)
--- ----------------------------------------------------------------------------
-insert into public.students
-  (id, institution_id, profile_id, student_number, first_name, last_name, email, program, year_level)
-values
-  ('50000000-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', '50000000-0000-4000-8000-000000000001', 'NB-2026-1001', 'Yasmine', 'Ait Ali', 'yasmine.aitoli@student.northbridge.edu', 'BSc Computer Science', 2),
-  ('50000000-0000-4000-8000-000000000002', '11111111-1111-4111-8111-111111111111', '50000000-0000-4000-8000-000000000002', 'NB-2026-1002', 'Omar', 'Benjelloun', 'omar.benjelloun@student.northbridge.edu', 'BSc Computer Science', 2),
-  ('50000000-0000-4000-8000-000000000003', '11111111-1111-4111-8111-111111111111', '50000000-0000-4000-8000-000000000003', 'NB-2026-1003', 'Fatima Zahra', 'Idrissi', 'fatima.idrissi@student.northbridge.edu', 'BSc Software Engineering', 3),
-  ('50000000-0000-4000-8000-000000000004', '11111111-1111-4111-8111-111111111111', '50000000-0000-4000-8000-000000000004', 'NB-2026-1004', 'Sara', 'Cohen', 'sara.cohen@student.northbridge.edu', 'BSc Software Engineering', 2),
-  ('50000000-0000-4000-8000-000000000005', '11111111-1111-4111-8111-111111111111', '50000000-0000-4000-8000-000000000005', 'NB-2026-1005', 'Nour', 'Cherkaoui', 'nour.cherkaoui@student.northbridge.edu', 'BSc Mathematics', 2),
-  ('50000000-0000-4000-8000-000000000006', '11111111-1111-4111-8111-111111111111', '50000000-0000-4000-8000-000000000006', 'NB-2026-1006', 'Mehdi', 'Alaoui', 'mehdi.alaoui@student.northbridge.edu', 'BSc Mathematics', 3)
-on conflict (institution_id, student_number) do nothing;
-
-insert into public.teacher_private_notes
-  (institution_id, owner_teacher_id, entity_type, entity_id, body)
-select '11111111-1111-4111-8111-111111111111',
-       '40000000-0000-4000-8000-000000000001', 'student', s.id,
-       'Follow up after repeated late arrivals; private note, not visible to other teachers.'
-from public.students s
-where s.student_number = 'NB-2026-1002'
-  and not exists (
-    select 1 from public.teacher_private_notes n
-    where n.owner_teacher_id = '40000000-0000-4000-8000-000000000001'
-      and n.entity_id = s.id
+insert into public.profiles (
+  id, institution_id, clerk_id, role, full_name, email, avatar_url, phone,
+  department, title, status, preferences
+) values
+  (
+    '33333333-3333-4333-8333-333333333301',
+    '11111111-1111-4111-8111-111111111111',
+    null, 'admin', 'Nadia El Fassi', 'n.elfassi@issa.ma', null,
+    '+212 6 60 11 22 33', 'Direction des études', 'Directrice des études',
+    'active', '{}'::jsonb
+  ),
+  (
+    '22222222-2222-4222-8222-222222222201',
+    '11111111-1111-4111-8111-111111111111',
+    null, 'teacher', 'Dr. Youssef El Amrani', 'y.elamrani@issa.ma', null,
+    '+212 6 61 24 88 10', 'Génie Informatique', 'Professeur d’enseignement supérieur',
+    'active', '{}'::jsonb
+  ),
+  (
+    '22222222-2222-4222-8222-222222222202',
+    '11111111-1111-4111-8111-111111111111',
+    null, 'teacher', 'Dr. Salma Bennani', 's.bennani@issa.ma', null,
+    '+212 6 62 17 43 09', 'Ingénierie des Données', 'Maître de conférences',
+    'active', '{}'::jsonb
+  ),
+  (
+    '22222222-2222-4222-8222-222222222203',
+    '11111111-1111-4111-8111-111111111111',
+    null, 'teacher', 'Pr. Mehdi Ouazzani', 'm.ouazzani@issa.ma', null,
+    '+212 6 63 90 12 74', 'Génie Électrique', 'Professeur habilité',
+    'active', '{}'::jsonb
+  ),
+  (
+    '22222222-2222-4222-8222-222222222204',
+    '11111111-1111-4111-8111-111111111111',
+    null, 'teacher', 'Dr. Imane Tazi', 'i.tazi@issa.ma', null,
+    '+212 6 64 55 31 26', 'Génie Mécanique', 'Maître de conférences',
+    'active', '{}'::jsonb
   );
 
 -- ----------------------------------------------------------------------------
--- Modules (teacher-owned subjects) and classes (teacher-owned cohorts)
+-- Classes
 -- ----------------------------------------------------------------------------
-insert into public.modules
-  (id, institution_id, term_id, department_id, owner_teacher_id, code, title, description, color)
-values
-  ('60000000-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111',
-   '31111111-1111-4111-8111-111111111111', '21111111-1111-4111-8111-111111111111',
-   '40000000-0000-4000-8000-000000000001', 'CS-301', 'Advanced Data Structures',
-   'Trees, graphs, heaps and algorithm analysis.', '#2563EB'),
-  ('60000000-0000-4000-8000-000000000002', '11111111-1111-4111-8111-111111111111',
-   '31111111-1111-4111-8111-111111111111', '21111111-1111-4111-8111-111111111111',
-   '40000000-0000-4000-8000-000000000001', 'CS-305', 'Database Systems',
-   'Relational modelling, SQL, transactions and indexing.', '#7C3AED'),
-  ('60000000-0000-4000-8000-000000000003', '11111111-1111-4111-8111-111111111111',
-   '31111111-1111-4111-8111-111111111111', '21111111-1111-4111-8111-111111111113',
-   '40000000-0000-4000-8000-000000000002', 'MTH-204', 'Linear Algebra II',
-   'Vector spaces, eigenvalues and numerical methods.', '#0D9488')
-on conflict (id) do nothing;
 
-insert into public.classes
-  (id, institution_id, term_id, teacher_id, department_id, code, title, room, expected_students, color)
-values
-  ('70000000-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111',
-   '31111111-1111-4111-8111-111111111111', '40000000-0000-4000-8000-000000000001',
-   '21111111-1111-4111-8111-111111111111', 'CS-301-A', 'Advanced Data Structures · Group A',
-   'B-204', 42, '#2563EB'),
-  ('70000000-0000-4000-8000-000000000002', '11111111-1111-4111-8111-111111111111',
-   '31111111-1111-4111-8111-111111111111', '40000000-0000-4000-8000-000000000001',
-   '21111111-1111-4111-8111-111111111111', 'CS-305-B', 'Database Systems · Group B',
-   'Lab C-112', 38, '#7C3AED'),
-  ('70000000-0000-4000-8000-000000000003', '11111111-1111-4111-8111-111111111111',
-   '31111111-1111-4111-8111-111111111111', '40000000-0000-4000-8000-000000000002',
-   '21111111-1111-4111-8111-111111111113', 'MTH-204-C', 'Linear Algebra II · Group C',
-   'A-118', 30, '#0D9488')
-on conflict (id) do nothing;
+create temporary table seed_classes (
+  class_index int primary key,
+  id uuid not null,
+  code text not null,
+  name text not null,
+  level text not null,
+  department text not null,
+  teacher_id uuid not null,
+  room text not null,
+  color text not null,
+  size int not null
+) on commit drop;
 
-insert into public.class_modules (id, institution_id, class_id, module_id) values
-  ('71000000-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', '70000000-0000-4000-8000-000000000001', '60000000-0000-4000-8000-000000000001'),
-  ('71000000-0000-4000-8000-000000000002', '11111111-1111-4111-8111-111111111111', '70000000-0000-4000-8000-000000000001', '60000000-0000-4000-8000-000000000003'),
-  ('71000000-0000-4000-8000-000000000003', '11111111-1111-4111-8111-111111111111', '70000000-0000-4000-8000-000000000002', '60000000-0000-4000-8000-000000000002'),
-  ('71000000-0000-4000-8000-000000000004', '11111111-1111-4111-8111-111111111111', '70000000-0000-4000-8000-000000000003', '60000000-0000-4000-8000-000000000003')
-on conflict (id) do nothing;
+insert into seed_classes values
+  (1, '44444444-4444-4444-8444-444444444401', 'GI-3A', 'Génie Informatique — 3A', '3ème année', 'Génie Informatique', '22222222-2222-4222-8222-222222222201', 'Salle B07', 'indigo', 32),
+  (2, '44444444-4444-4444-8444-444444444402', 'GI-2B', 'Génie Informatique — 2B', '2ème année', 'Génie Informatique', '22222222-2222-4222-8222-222222222202', 'Salle A12', 'blue', 28),
+  (3, '44444444-4444-4444-8444-444444444403', 'GE-3A', 'Génie Électrique — 3A', '3ème année', 'Génie Électrique', '22222222-2222-4222-8222-222222222203', 'Labo Électronique', 'amber', 24),
+  (4, '44444444-4444-4444-8444-444444444404', 'GM-1A', 'Génie Mécanique — 1A', '1ère année', 'Génie Mécanique', '22222222-2222-4222-8222-222222222204', 'Salle C21', 'rose', 30),
+  (5, '44444444-4444-4444-8444-444444444405', 'ID-2A', 'Ingénierie des Données — 2A', '2ème année', 'Ingénierie des Données', '22222222-2222-4222-8222-222222222201', 'Labo Informatique 3', 'emerald', 26),
+  (6, '44444444-4444-4444-8444-444444444406', 'GC-3B', 'Génie Civil — 3B', '3ème année', 'Génie Civil', '22222222-2222-4222-8222-222222222203', 'Salle de Projets', 'violet', 22);
 
--- One active class per student (enforced by partial unique index).
-insert into public.enrollments (institution_id, class_id, student_id) values
-  ('11111111-1111-4111-8111-111111111111', '70000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001'),
-  ('11111111-1111-4111-8111-111111111111', '70000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000002'),
-  ('11111111-1111-4111-8111-111111111111', '70000000-0000-4000-8000-000000000002', '50000000-0000-4000-8000-000000000003'),
-  ('11111111-1111-4111-8111-111111111111', '70000000-0000-4000-8000-000000000002', '50000000-0000-4000-8000-000000000004'),
-  ('11111111-1111-4111-8111-111111111111', '70000000-0000-4000-8000-000000000003', '50000000-0000-4000-8000-000000000005'),
-  ('11111111-1111-4111-8111-111111111111', '70000000-0000-4000-8000-000000000003', '50000000-0000-4000-8000-000000000006')
-on conflict (class_id, student_id) do nothing;
-
--- ----------------------------------------------------------------------------
--- Weekly recurrence rules -> generated sessions
--- ----------------------------------------------------------------------------
-insert into public.schedule_rules
-  (id, institution_id, class_id, class_module_id, weekday, starts_at_time, ends_at_time, room, valid_from, valid_until)
-values
-  ('80000000-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', '70000000-0000-4000-8000-000000000001', '71000000-0000-4000-8000-000000000001', 2, time '09:00', time '10:30', 'B-204', date '2026-09-01', date '2026-12-20'),
-  ('80000000-0000-4000-8000-000000000002', '11111111-1111-4111-8111-111111111111', '70000000-0000-4000-8000-000000000001', '71000000-0000-4000-8000-000000000001', 4, time '09:00', time '10:30', 'B-204', date '2026-09-01', date '2026-12-20'),
-  ('80000000-0000-4000-8000-000000000003', '11111111-1111-4111-8111-111111111111', '70000000-0000-4000-8000-000000000001', '71000000-0000-4000-8000-000000000002', 3, time '14:00', time '15:30', 'A-118', date '2026-09-01', date '2026-12-20'),
-  ('80000000-0000-4000-8000-000000000004', '11111111-1111-4111-8111-111111111111', '70000000-0000-4000-8000-000000000002', '71000000-0000-4000-8000-000000000003', 1, time '11:00', time '12:30', 'Lab C-112', date '2026-09-01', date '2026-12-20'),
-  ('80000000-0000-4000-8000-000000000005', '11111111-1111-4111-8111-111111111111', '70000000-0000-4000-8000-000000000003', '71000000-0000-4000-8000-000000000004', 5, time '10:00', time '11:30', 'A-118', date '2026-09-01', date '2026-12-20')
-on conflict (id) do nothing;
-
-select public.rpc_generate_sessions('70000000-0000-4000-8000-000000000001', date '2026-11-23', date '2026-11-27');
-select public.rpc_generate_sessions('70000000-0000-4000-8000-000000000002', date '2026-11-23', date '2026-11-27');
-select public.rpc_generate_sessions('70000000-0000-4000-8000-000000000003', date '2026-11-23', date '2026-11-27');
-
--- Demonstrate lifecycle states around "today" (Thu 26 Nov 2026).
-update public.sessions
-   set status = 'live', opened_at = starts_at + interval '2 minutes'
- where class_id = '70000000-0000-4000-8000-000000000001'
-   and starts_at = timestamp '2026-11-26 09:00' at time zone 'Africa/Casablanca';
-
-update public.sessions
-   set status = 'completed', closed_at = ends_at, qr_enabled = false
- where class_id = '70000000-0000-4000-8000-000000000001'
-   and starts_at = timestamp '2026-11-24 09:00' at time zone 'Africa/Casablanca';
-
-update public.sessions
-   set status = 'completed', closed_at = ends_at, qr_enabled = false
- where class_id = '70000000-0000-4000-8000-000000000002'
-   and starts_at = timestamp '2026-11-23 11:00' at time zone 'Africa/Casablanca';
-
--- Attendance examples: present, late (+ minutes + teacher note), justified, absent.
-insert into public.attendance
-  (institution_id, session_id, student_id, status, late_minutes, notes, source, marked_by)
+insert into public.classes (
+  id, institution_id, teacher_id, name, code, level, department,
+  academic_year, room, color, status
+)
 select
-  s.institution_id, s.id, e.student_id,
-  case when row_number() over (order by st.student_number) = 1 then 'present'::public.attendance_status
-       else 'late'::public.attendance_status end,
-  case when row_number() over (order by st.student_number) = 1 then null else 7 end,
-  case when row_number() over (order by st.student_number) = 1 then null else 'Arrived after the grace window.' end,
-  'teacher', '40000000-0000-4000-8000-000000000001'
-from public.sessions s
-join public.enrollments e on e.class_id = s.class_id and e.status = 'active'
-join public.students st on st.id = e.student_id
-where s.class_id = '70000000-0000-4000-8000-000000000001'
-  and s.starts_at = timestamp '2026-11-24 09:00' at time zone 'Africa/Casablanca'
-on conflict (session_id, student_id) do nothing;
+  id,
+  '11111111-1111-4111-8111-111111111111',
+  teacher_id,
+  name,
+  code,
+  level,
+  department,
+  '2026–2027',
+  room,
+  color,
+  'active'
+from seed_classes;
 
-insert into public.attendance
-  (institution_id, session_id, student_id, status, justification_reason, source, marked_by)
+-- ----------------------------------------------------------------------------
+-- Modules
+-- ----------------------------------------------------------------------------
+
+create temporary table seed_modules (
+  class_index int not null,
+  ord int not null,
+  name text not null,
+  code text not null,
+  credits int not null,
+  hours int not null,
+  primary key (class_index, ord)
+) on commit drop;
+
+insert into seed_modules values
+  (1, 1, 'Développement Web Avancé', 'DWA-301', 6, 48),
+  (1, 2, 'Bases de Données Avancées', 'BDA-302', 5, 42),
+  (1, 3, 'Intelligence Artificielle', 'IA-303', 6, 48),
+  (1, 4, 'Génie Logiciel', 'GL-304', 4, 36),
+  (1, 5, 'Réseaux & Sécurité', 'RS-305', 5, 42),
+
+  (2, 1, 'Programmation Orientée Objet', 'POO-201', 6, 48),
+  (2, 2, 'Algorithmes & Structures de Données', 'ASD-202', 6, 48),
+  (2, 3, 'Développement Web Front-end', 'WEB-203', 5, 42),
+  (2, 4, 'Probabilités & Statistiques', 'MATH-204', 4, 36),
+
+  (3, 1, 'Électronique de Puissance', 'ELN-301', 6, 48),
+  (3, 2, 'Automatique & Régulation', 'AUTO-302', 5, 42),
+  (3, 3, 'Systèmes Embarqués', 'EMB-303', 6, 48),
+  (3, 4, 'Énergies Renouvelables', 'ENR-304', 4, 36),
+
+  (4, 1, 'Mécanique des Solides', 'MECA-101', 6, 48),
+  (4, 2, 'Dessin Technique', 'DESS-102', 4, 36),
+  (4, 3, 'Thermodynamique Appliquée', 'THERMO-103', 5, 42),
+  (4, 4, 'Science des Matériaux', 'MAT-104', 5, 42),
+
+  (5, 1, 'Data Engineering', 'DATA-201', 6, 48),
+  (5, 2, 'Machine Learning', 'ML-202', 6, 48),
+  (5, 3, 'Statistiques Appliquées', 'STAT-203', 4, 36),
+  (5, 4, 'Cloud & DevOps', 'CLOUD-204', 5, 42),
+
+  (6, 1, 'Résistance des Matériaux', 'STR-301', 6, 48),
+  (6, 2, 'Béton Armé', 'BET-302', 5, 42),
+  (6, 3, 'Topographie', 'TOPO-303', 4, 36),
+  (6, 4, 'Gestion de Chantier', 'GEST-304', 5, 42);
+
+insert into public.modules (
+  id, institution_id, class_id, teacher_id, name, code, credits, hours
+)
 select
-  s.institution_id, s.id, e.student_id,
-  case when row_number() over (order by st.student_number) = 1 then 'present'::public.attendance_status
-       else 'justified'::public.attendance_status end,
-  case when row_number() over (order by st.student_number) = 1 then null else 'Medical certificate provided.' end,
-  'teacher', '40000000-0000-4000-8000-000000000001'
-from public.sessions s
-join public.enrollments e on e.class_id = s.class_id and e.status = 'active'
-join public.students st on st.id = e.student_id
-where s.class_id = '70000000-0000-4000-8000-000000000002'
-  and s.starts_at = timestamp '2026-11-23 11:00' at time zone 'Africa/Casablanca'
-on conflict (session_id, student_id) do nothing;
+  ('66666666-6666-4666-8666-' || lpad((sc.class_index * 100 + sm.ord)::text, 12, '0'))::uuid,
+  '11111111-1111-4111-8111-111111111111',
+  sc.id,
+  sc.teacher_id,
+  sm.name,
+  sm.code,
+  sm.credits,
+  sm.hours
+from seed_modules sm
+join seed_classes sc using (class_index);
 
--- A cancelled occurrence (excluded from every denominator).
-insert into public.sessions
-  (institution_id, class_id, class_module_id, teacher_id, starts_at, ends_at, room, status, cancel_reason)
-values
-  ('11111111-1111-4111-8111-111111111111', '70000000-0000-4000-8000-000000000001',
-   '71000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001',
-   timestamp '2026-11-19 09:00' at time zone 'Africa/Casablanca',
-   timestamp '2026-11-19 10:30' at time zone 'Africa/Casablanca',
-   'B-204', 'cancelled', 'Public holiday')
-on conflict do nothing;
+-- ----------------------------------------------------------------------------
+-- Students
+-- ----------------------------------------------------------------------------
 
-insert into public.notifications (institution_id, user_id, kind, title, body, link) values
-  ('11111111-1111-4111-8111-111111111111', '40000000-0000-4000-8000-000000000001',
-   'session', 'CS-301-A is live', 'QR check-in is open until 09:15.', '/teacher/attendance'),
-  ('11111111-1111-4111-8111-111111111111', '40000000-0000-4000-8000-000000000003',
-   'report', 'Weekly attendance report ready', 'Week 48 institution summary is available.', '/admin/reports');
+create temporary table seed_first_names (idx int primary key, name text not null) on commit drop;
+insert into seed_first_names values
+  (1, 'Youssef'), (2, 'Mehdi'), (3, 'Omar'), (4, 'Hamza'), (5, 'Reda'),
+  (6, 'Anas'), (7, 'Yassine'), (8, 'Karim'), (9, 'Amine'), (10, 'Ilyas'),
+  (11, 'Adam'), (12, 'Ayoub'), (13, 'Bilal'), (14, 'Ibrahim'), (15, 'Ismael'),
+  (16, 'Khalil'), (17, 'Marouane'), (18, 'Nabil'), (19, 'Othmane'), (20, 'Rachid'),
+  (21, 'Sami'), (22, 'Taha'), (23, 'Walid'), (24, 'Ziad'), (25, 'Soufiane'),
+  (26, 'Abdelilah'), (27, 'Aymane'), (28, 'Hatim'), (29, 'Jad'), (30, 'Mounir'),
+  (31, 'Salma'), (32, 'Aya'), (33, 'Imane'), (34, 'Nada'), (35, 'Khadija'),
+  (36, 'Zineb'), (37, 'Sofia'), (38, 'Hajar'), (39, 'Meryem'), (40, 'Rim'),
+  (41, 'Sara'), (42, 'Lina'), (43, 'Ghita'), (44, 'Malak'), (45, 'Amal'),
+  (46, 'Asmae'), (47, 'Chaimae'), (48, 'Douae'), (49, 'Hafsa'), (50, 'Ikram'),
+  (51, 'Kenza'), (52, 'Lamiae'), (53, 'Maryam'), (54, 'Nour'), (55, 'Oumaima'),
+  (56, 'Rania'), (57, 'Sanae'), (58, 'Yasmine'), (59, 'Zahra'), (60, 'Ihsane');
+
+create temporary table seed_last_names (idx int primary key, name text not null) on commit drop;
+insert into seed_last_names values
+  (1, 'El Amrani'), (2, 'Bennani'), (3, 'Ouazzani'), (4, 'El Idrissi'), (5, 'Benjelloun'),
+  (6, 'Tazi'), (7, 'Berrada'), (8, 'Chraibi'), (9, 'Alaoui'), (10, 'Sbai'),
+  (11, 'Bouzid'), (12, 'Fassi'), (13, 'Naciri'), (14, 'Lahlou'), (15, 'Benali'),
+  (16, 'Moutaouakil'), (17, 'Kettani'), (18, 'Zeroual'), (19, 'Ghali'), (20, 'Bakkali'),
+  (21, 'El Fassi'), (22, 'Bouhaddou'), (23, 'Cherkaoui'), (24, 'Daoudi'), (25, 'El Khattabi'),
+  (26, 'Fikri'), (27, 'Guedira'), (28, 'Haddad'), (29, 'Iraqi'), (30, 'Jebli'),
+  (31, 'Kabbaj'), (32, 'Mansouri'), (33, 'Nejjar'), (34, 'Ouali'), (35, 'Rachidi'),
+  (36, 'Saidi'), (37, 'Tahiri'), (38, 'Zniber'), (39, 'Bennis'), (40, 'Sekkat');
+
+insert into public.students (
+  id, institution_id, class_id, profile_id, full_name, email, student_number,
+  program, level, phone, status, created_at
+)
+select
+  ('55555555-5555-4555-8555-' || lpad((sc.class_index * 10000 + g.i)::text, 12, '0'))::uuid,
+  '11111111-1111-4111-8111-111111111111',
+  sc.id,
+  null,
+  fn.name || ' ' || ln.name,
+  regexp_replace(lower(fn.name || '.' || ln.name), '[^a-z.]', '', 'g')
+    || sc.class_index
+    || lpad(g.i::text, 2, '0')
+    || '@etu.issa.ma',
+  (case when sc.code like 'GI%' then '2024' else '2025' end)
+    || '-' || left(sc.code, 2) || '-'
+    || lpad((100 + sc.class_index * 40 + g.i)::text, 4, '0'),
+  sc.department,
+  sc.level,
+  '+212 6 '
+    || lpad((10 + sc.class_index)::text, 2, '0') || ' '
+    || lpad((20 + g.i)::text, 2, '0') || ' '
+    || lpad((30 + g.i)::text, 2, '0') || ' '
+    || lpad((40 + g.i)::text, 2, '0'),
+  case when g.i = 27 then 'suspended' else 'active' end,
+  now() - interval '90 days'
+from seed_classes sc
+cross join lateral generate_series(1, sc.size) as g(i)
+join seed_first_names fn on fn.idx = 1 + ((sc.class_index * 7 + g.i * 3) % 60)
+join seed_last_names ln on ln.idx = 1 + ((sc.class_index * 11 + g.i * 5) % 40);
+
+-- ----------------------------------------------------------------------------
+-- Weekly timetable slots
+-- ----------------------------------------------------------------------------
+
+create temporary table seed_slots (
+  class_index int not null,
+  day int not null,
+  start_time time not null,
+  end_time time not null,
+  module_code text not null,
+  room text not null
+) on commit drop;
+
+insert into seed_slots values
+  (1, 1, '08:30', '10:00', 'DWA-301', 'Labo Informatique 1'),
+  (1, 1, '10:15', '11:45', 'BDA-302', 'Salle B07'),
+  (1, 2, '13:30', '15:00', 'IA-303', 'Amphi A'),
+  (1, 3, '08:30', '10:00', 'GL-304', 'Salle B07'),
+  (1, 4, '10:15', '11:45', 'RS-305', 'Labo Réseaux'),
+  (1, 5, '15:15', '16:45', 'DWA-301', 'Labo Informatique 3'),
+
+  (2, 1, '13:30', '15:00', 'POO-201', 'Salle A12'),
+  (2, 2, '08:30', '10:00', 'ASD-202', 'Salle A12'),
+  (2, 3, '10:15', '11:45', 'WEB-203', 'Labo Informatique 1'),
+  (2, 4, '13:30', '15:00', 'MATH-204', 'Amphi B'),
+
+  (3, 1, '10:15', '11:45', 'ELN-301', 'Labo Électronique'),
+  (3, 2, '10:15', '11:45', 'AUTO-302', 'Salle C21'),
+  (3, 4, '08:30', '10:00', 'EMB-303', 'Labo Électronique'),
+  (3, 5, '13:30', '15:00', 'ENR-304', 'Amphi A'),
+
+  (4, 1, '15:15', '16:45', 'MECA-101', 'Salle C21'),
+  (4, 3, '13:30', '15:00', 'DESS-102', 'Salle C21'),
+  (4, 4, '15:15', '16:45', 'THERMO-103', 'Salle C21'),
+  (4, 5, '08:30', '10:00', 'MAT-104', 'Amphi B'),
+
+  (5, 2, '10:15', '11:45', 'DATA-201', 'Labo Informatique 3'),
+  (5, 3, '15:15', '16:45', 'ML-202', 'Labo Informatique 3'),
+  (5, 4, '08:30', '10:00', 'STAT-203', 'Salle B07'),
+  (5, 5, '10:15', '11:45', 'CLOUD-204', 'Labo Informatique 1'),
+
+  (6, 1, '08:30', '10:00', 'STR-301', 'Salle de Projets'),
+  (6, 2, '15:15', '16:45', 'BET-302', 'Salle de Projets'),
+  (6, 4, '10:15', '11:45', 'TOPO-303', 'Salle C21'),
+  (6, 5, '10:15', '11:45', 'GEST-304', 'Amphi B');
+
+-- ----------------------------------------------------------------------------
+-- Sessions: previous 5 weeks + current week + next 2 weeks
+-- ----------------------------------------------------------------------------
+
+with week_offsets as (
+  select generate_series(-5, 2) as w
+),
+monday as (
+  select date_trunc('week', now() at time zone 'Africa/Casablanca')::date as d
+),
+planned as (
+  select
+    sc.id as class_id,
+    m.id as module_id,
+    m.teacher_id,
+    ((monday.d + (wo.w * 7 + ss.day - 1)) + ss.start_time) at time zone 'Africa/Casablanca' as starts_at,
+    ((monday.d + (wo.w * 7 + ss.day - 1)) + ss.end_time) at time zone 'Africa/Casablanca' as ends_at,
+    ss.room,
+    wo.w,
+    ss.day,
+    case
+      when wo.w = -3 and ss.day = 3 then 'cancelled'
+      when wo.w = 1 and ss.day = 2 and right(sc.id::text, 2) = '01' then 'postponed'
+      when (((monday.d + (wo.w * 7 + ss.day - 1)) + ss.end_time) at time zone 'Africa/Casablanca') < now() then 'completed'
+      else 'scheduled'
+    end as status
+  from seed_slots ss
+  join seed_classes sc using (class_index)
+  join public.modules m on m.class_id = sc.id and m.code = ss.module_code
+  cross join week_offsets wo
+  cross join monday
+)
+insert into public.sessions (
+  id, institution_id, class_id, module_id, teacher_id, starts_at, ends_at,
+  original_starts_at, room, status, cancelled_reason, postpone_reason,
+  created_at, attendance_taken
+)
+select
+  ('77777777-7777-4777-8777-' || lpad((row_number() over (order by starts_at, class_id, module_id))::text, 12, '0'))::uuid,
+  '11111111-1111-4111-8111-111111111111',
+  class_id,
+  module_id,
+  teacher_id,
+  starts_at,
+  ends_at,
+  case when status = 'postponed' then starts_at + interval '1 day' else null end,
+  room,
+  status,
+  case when status = 'cancelled' then 'Enseignant en déplacement — séance reportée à la semaine suivante.' else null end,
+  case when status = 'postponed' then 'Séance reportée — conflit d’emploi du temps.' else null end,
+  starts_at - interval '7 days',
+  status = 'completed'
+from planned
+where starts_at >= now() - interval '36 days'
+  and starts_at <= now() + interval '15 days';
+
+-- A live session so the teacher dashboard always has something to start.
+insert into public.sessions (
+  id, institution_id, class_id, module_id, teacher_id, starts_at, ends_at,
+  room, status, created_at, attendance_taken
+)
+select
+  '77777777-7777-4777-8777-000000000999',
+  '11111111-1111-4111-8111-111111111111',
+  sc.id,
+  m.id,
+  m.teacher_id,
+  now() - interval '12 minutes',
+  now() + interval '78 minutes',
+  'Labo Informatique 1',
+  'scheduled',
+  now() - interval '1 day',
+  false
+from seed_classes sc
+join public.modules m on m.class_id = sc.id and m.code = 'DWA-301'
+where sc.class_index = 1;
+
+-- ----------------------------------------------------------------------------
+-- Attendance for every completed session
+-- ----------------------------------------------------------------------------
+
+with base as (
+  select
+    s.id as session_id,
+    s.teacher_id,
+    s.ends_at,
+    st.id as student_id,
+    case
+      when (abs(hashtext(st.student_number)::bigint) % 17) = 0 then 0.52
+      else 0.72 + (abs(hashtext(st.id::text)::bigint) % 25) / 100.0
+    end as reliability,
+    (abs(hashtext(s.id::text || st.id::text)::bigint) % 1000) / 1000.0 as roll,
+    (abs(hashtext(s.id::text || st.id::text || 'late')::bigint) % 25) as late_min,
+    (abs(hashtext(s.id::text || st.id::text || 'note')::bigint) % 100) as note_roll
+  from public.sessions s
+  join public.students st on st.class_id = s.class_id and st.status = 'active'
+  where s.status = 'completed'
+),
+computed as (
+  select
+    base.*,
+    case
+      when roll > reliability + 0.17 then 'absent'
+      when roll > reliability + 0.05 then 'excused'
+      when roll > reliability then 'late'
+      else 'present'
+    end as status
+  from base
+)
+insert into public.attendance (
+  session_id, student_id, status, minutes_late, note, method, marked_by, marked_at
+)
+select
+  session_id,
+  student_id,
+  status,
+  case when status = 'late' then 5 + late_min else 0 end,
+  case
+    when status = 'absent' and note_roll > 72 then 'Absence signalée par le délégué de classe.'
+    when status = 'late' and note_roll > 60 then 'Retard — transport interrompu.'
+    else null
+  end,
+  case
+    when (abs(hashtext(session_id::text || student_id::text || 'method')::bigint) % 100) > 82 then 'qr'
+    else 'manual'
+  end,
+  teacher_id,
+  ends_at
+from computed;
+
+-- ----------------------------------------------------------------------------
+-- Notifications
+-- ----------------------------------------------------------------------------
+
+insert into public.notifications (
+  id, user_id, actor_id, kind, title, body, link, read_at, created_at
+) values
+  (
+    '99999999-9999-4999-8999-000000000001',
+    '22222222-2222-4222-8222-222222222201',
+    null,
+    'attendance',
+    '3 absences consécutives — Aya El Idrissi',
+    'Aya El Idrissi (GI-3A) has missed three consecutive DWA-301 sessions. Consider an academic follow-up.',
+    '/teacher/students',
+    null,
+    now() - interval '42 minutes'
+  ),
+  (
+    '99999999-9999-4999-8999-000000000002',
+    '22222222-2222-4222-8222-222222222201',
+    null,
+    'schedule',
+    'Room change — IA-303 on Tuesday',
+    'Intelligence Artificielle moves from Amphi A to Amphi Ibn Rochd for the next two weeks.',
+    '/teacher/timetable',
+    null,
+    now() - interval '3 hours'
+  ),
+  (
+    '99999999-9999-4999-8999-000000000003',
+    '22222222-2222-4222-8222-222222222201',
+    null,
+    'report',
+    'October attendance report is ready',
+    'Your monthly attendance summary for GI-3A and ID-2A has been generated and is available in Reports.',
+    '/teacher/reports',
+    now() - interval '26 hours',
+    now() - interval '30 hours'
+  ),
+  (
+    '99999999-9999-4999-8999-000000000004',
+    '33333333-3333-4333-8333-333333333301',
+    null,
+    'system',
+    'Institution attendance below target',
+    'Génie Civil — 3B is at 71% attendance this month, below the 75% institutional threshold.',
+    '/admin/reports',
+    null,
+    now() - interval '2 hours'
+  ),
+  (
+    '99999999-9999-4999-8999-000000000005',
+    '33333333-3333-4333-8333-333333333301',
+    null,
+    'teacher',
+    'New teacher account pending activation',
+    'Dr. Imane Tazi has completed onboarding and is waiting for institutional activation.',
+    '/admin/teachers',
+    null,
+    now() - interval '8 hours'
+  );
+
+-- ----------------------------------------------------------------------------
+-- Activity log
+-- ----------------------------------------------------------------------------
+
+insert into public.activity_log (
+  id, institution_id, actor_id, action, entity_type, entity_id, meta, created_at
+) values
+  (
+    'aaaaaaaa-aaaa-4aaa-8aaa-000000000001',
+    '11111111-1111-4111-8111-111111111111',
+    '22222222-2222-4222-8222-222222222201',
+    'attendance.saved',
+    'session',
+    '77777777-7777-4777-8777-000000000999',
+    '{"class": "GI-3A", "module": "Développement Web Avancé", "present": 27, "total": 32}'::jsonb,
+    now() - interval '55 minutes'
+  ),
+  (
+    'aaaaaaaa-aaaa-4aaa-8aaa-000000000002',
+    '11111111-1111-4111-8111-111111111111',
+    '22222222-2222-4222-8222-222222222202',
+    'session.rescheduled',
+    'session',
+    null,
+    '{"class": "GI-2B", "module": "Algorithmes & Structures de Données", "to": "Thursday 10:15"}'::jsonb,
+    now() - interval '2 hours 24 minutes'
+  ),
+  (
+    'aaaaaaaa-aaaa-4aaa-8aaa-000000000003',
+    '11111111-1111-4111-8111-111111111111',
+    '33333333-3333-4333-8333-333333333301',
+    'student.imported',
+    'class',
+    '44444444-4444-4444-8444-444444444404',
+    '{"class": "GM-1A", "count": 30}'::jsonb,
+    now() - interval '5 hours'
+  ),
+  (
+    'aaaaaaaa-aaaa-4aaa-8aaa-000000000004',
+    '11111111-1111-4111-8111-111111111111',
+    '22222222-2222-4222-8222-222222222203',
+    'timetable.imported',
+    'class',
+    '44444444-4444-4444-8444-444444444403',
+    '{"class": "GE-3A", "sessions": 4}'::jsonb,
+    now() - interval '22 hours'
+  ),
+  (
+    'aaaaaaaa-aaaa-4aaa-8aaa-000000000005',
+    '11111111-1111-4111-8111-111111111111',
+    '22222222-2222-4222-8222-222222222204',
+    'attendance.saved',
+    'session',
+    null,
+    '{"class": "GM-1A", "module": "Mécanique des Solides", "present": 24, "total": 30}'::jsonb,
+    now() - interval '26 hours'
+  );
+
+-- ----------------------------------------------------------------------------
+-- Institution settings
+-- ----------------------------------------------------------------------------
+
+insert into public.institution_settings (
+  institution_id, attendance_threshold, late_after_minutes, qr_rotation_minutes,
+  face_recognition_enabled, email_alerts, weekly_digest
+) values (
+  '11111111-1111-4111-8111-111111111111',
+  75,
+  10,
+  10,
+  false,
+  true,
+  true
+);
+
+commit;
