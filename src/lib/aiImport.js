@@ -152,8 +152,10 @@ export function resolveTimetableRows(rows, { classes = [], modules = [] } = {}) 
 }
 
 const AI_ENDPOINT = import.meta.env.VITE_AI_ENDPOINT ?? ''
+const GEMINI_API_KEY = import.meta.env.VITE_GEMINI_API_KEY ?? ''
+const GEMINI_BASE_URL = import.meta.env.VITE_GEMINI_BASE_URL ?? 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent'
 
-export const aiConfigured = Boolean(AI_ENDPOINT)
+export const aiConfigured = Boolean(AI_ENDPOINT || GEMINI_API_KEY)
 
 /**
  * Send an image to a configured extraction endpoint.
@@ -161,31 +163,78 @@ export const aiConfigured = Boolean(AI_ENDPOINT)
  * Without an endpoint this throws a typed error so the UI can offer the prompt/paste fallback.
  */
 export async function extractTimetableFromImage(file, context = {}) {
-  if (!AI_ENDPOINT) {
-    const error = new Error('AI image extraction is not connected in this deployment.')
-    error.code = 'ai_not_configured'
-    throw error
+  const prompt = buildTimetablePrompt(context)
+
+  if (AI_ENDPOINT) {
+    const dataUrl = await readFileAsDataURL(file)
+    const response = await fetch(AI_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        image: dataUrl,
+        mimeType: file.type,
+        fileName: file.name,
+        prompt,
+      }),
+    })
+    if (!response.ok) {
+      throw new Error(`The extraction service returned ${response.status}. Try again or paste the timetable manually.`)
+    }
+    const payload = await response.json()
+    const rows = payload.sessions ?? payload.rows ?? payload
+    if (!Array.isArray(rows) || !rows.length) {
+      throw new Error('The extraction service did not return any sessions.')
+    }
+    return rows
   }
-  const dataUrl = await readFileAsDataURL(file)
-  const response = await fetch(AI_ENDPOINT, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      image: dataUrl,
-      mimeType: file.type,
-      fileName: file.name,
-      prompt: buildTimetablePrompt(context),
-    }),
-  })
-  if (!response.ok) {
-    throw new Error(`The extraction service returned ${response.status}. Try again or paste the timetable manually.`)
+
+  if (GEMINI_API_KEY) {
+    const dataUrl = await readFileAsDataURL(file)
+    const base64 = dataUrl.split(',')[1]
+    const mimeType = file.type || 'image/png'
+    const url = `${GEMINI_BASE_URL}${GEMINI_BASE_URL.includes('?') ? '&' : '?'}key=${encodeURIComponent(GEMINI_API_KEY)}`
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: `${prompt}
+
+Return ONLY valid JSON with a "sessions" array. Each session: day, start, end, module, class, room.` },
+              { inline_data: { mime_type: mimeType, data: base64 } },
+            ],
+          },
+        ],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0 },
+      }),
+    })
+    if (!response.ok) {
+      const detail = await response.text()
+      throw new Error(`Gemini returned ${response.status}: ${detail.slice(0, 200)}`)
+    }
+    const payload = await response.json()
+    const text = payload?.candidates?.[0]?.content?.parts?.map((part) => part.text).join('') ?? ''
+    let parsed
+    try {
+      parsed = JSON.parse(text)
+    } catch {
+      const start = text.indexOf('{')
+      const end = text.lastIndexOf('}')
+      if (start >= 0 && end > start) parsed = JSON.parse(text.slice(start, end + 1))
+      else throw new Error('Gemini did not return valid JSON.')
+    }
+    const rows = Array.isArray(parsed) ? parsed : parsed.sessions ?? parsed.timetable ?? parsed.rows ?? []
+    if (!Array.isArray(rows) || !rows.length) {
+      throw new Error('Gemini did not return any sessions.')
+    }
+    return rows
   }
-  const payload = await response.json()
-  const rows = payload.sessions ?? payload.rows ?? payload
-  if (!Array.isArray(rows) || !rows.length) {
-    throw new Error('The extraction service did not return any sessions.')
-  }
-  return rows
+
+  const error = new Error('AI image extraction is not connected in this deployment.')
+  error.code = 'ai_not_configured'
+  throw error
 }
 
 export function sampleExtraction() {
