@@ -134,6 +134,8 @@ If you use a Clerk test instance, use Clerk's test email/code flow or create a u
 | `VITE_CLERK_PUBLISHABLE_KEY` | Cloud mode | Clerk publishable key |
 | `VITE_DEMO_AUTH` | No | `true` forces the local demo identity even when Clerk is configured |
 | `VITE_AI_ENDPOINT` | No | Vision endpoint for timetable image extraction |
+| `VITE_GEMINI_API_KEY` | No | Gemini API key used for client-side timetable image extraction |
+| `VITE_GEMINI_BASE_URL` | No | Gemini generateContent URL (model + endpoint) |
 
 When Supabase is configured but the schema is missing, the app automatically falls back to a clearly labelled local demo workspace instead of crashing.
 
@@ -186,7 +188,7 @@ The timetable importer has three paths:
 2. **Use a prompt** → copy the ready-made ChatGPT/Claude prompt, paste the model's JSON back into the app.
 3. **Manual entry** → add slots by hand.
 
-Without `VITE_AI_ENDPOINT`, the app shows a clear “not configured” message and keeps the prompt/paste/manual paths available. A sample extraction is available for previewing the validation screen.
+Without `VITE_AI_ENDPOINT`, the app can still extract a timetable from an image using a configured Gemini key (`VITE_GEMINI_API_KEY` + `VITE_GEMINI_BASE_URL`). If neither is configured, it shows a clear “not configured” message and keeps the prompt/paste/manual paths available. A sample extraction is available for previewing the validation screen.
 
 ### Deploying the included Edge Function
 
