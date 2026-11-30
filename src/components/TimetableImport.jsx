@@ -53,7 +53,7 @@ export function TimetableImport({ open, onClose, classes = [], defaultClassId, o
   const toast = useToast()
   const [step, setStep] = useState(0)
   const [tab, setTab] = useState('image')
-  const [classId, setClassId] = useState(defaultClassId ?? classes[0]?.id ?? '')
+  const [classId, setClassId] = useState(defaultClassId ?? '')
   const [weeks, setWeeks] = useState(8)
   const [rows, setRows] = useState([])
   const [file, setFile] = useState(null)
@@ -67,9 +67,9 @@ export function TimetableImport({ open, onClose, classes = [], defaultClassId, o
   const requestRef = useRef(0)
 
   const modules = useAsync(
-    () => (open && classId ? auth.backend.listModules({ classId }) : Promise.resolve([])),
+    () => (open ? auth.backend.listModules({}) : Promise.resolve([])),
     [auth.backend, classId, open],
-    { immediate: open && Boolean(classId), initialData: [] },
+    { immediate: open, initialData: [] },
   )
 
   const klass = classes.find((item) => item.id === classId)
@@ -95,12 +95,12 @@ export function TimetableImport({ open, onClose, classes = [], defaultClassId, o
   }, [open, defaultClassId])
 
   const applyRows = (rawRows, { demo = false } = {}) => {
-    if (!classId) {
-      setError('Choose a class before extracting a timetable.')
+    if (!classes.length) {
+      setError('No classes are available for extraction.')
       return
     }
     const resolved = resolveTimetableRows(rawRows, {
-      classes: classes.filter((item) => item.id === classId),
+      classes,
       modules: modules.data ?? [],
     })
     setRows(resolved)
@@ -112,8 +112,8 @@ export function TimetableImport({ open, onClose, classes = [], defaultClassId, o
   const handleImage = async (files) => {
     const selected = files?.[0]
     if (!selected) return
-    if (!classId) {
-      setError('Choose a class first.')
+    if (!classes.length) {
+      setError('No classes are available for extraction.')
       return
     }
     if (selected.size > 10 * 1024 * 1024) {
@@ -134,7 +134,7 @@ export function TimetableImport({ open, onClose, classes = [], defaultClassId, o
     try {
       const extracted = await extractTimetableFromImage(selected, {
         institution: auth.institution,
-        classes: classes.filter((item) => item.id === classId),
+        classes,
         modules: modules.data ?? [],
       })
       if (requestRef.current !== requestId) return
@@ -183,7 +183,7 @@ export function TimetableImport({ open, onClose, classes = [], defaultClassId, o
   const issueCount = rows.length - validRows.length
 
   const confirm = async () => {
-    if (!classId || !validRows.length) return
+    if (!validRows.length) return
     setSaving(true)
     try {
       const payload = validRows.map((row) => ({
@@ -193,13 +193,39 @@ export function TimetableImport({ open, onClose, classes = [], defaultClassId, o
         module: row.module,
         class: row.class,
         room: row.room,
+        _classId: row.class_id,
       }))
-      const response = await auth.backend.importSessions(classId, payload, Number(weeks) || 8)
-      setResult({ ...response, skipped: issueCount })
+      // Group rows by their resolved class so a screenshot containing several
+      // classes is imported into each class instead of a single selected one.
+      const groups = new Map()
+      payload.forEach((row) => {
+        const klassFor = classes.find((item) => item.id === row._classId) ||
+          classes.find((item) => item.code === row.class || item.name === row.class)
+        const key = klassFor?.id ?? row.class
+        if (!groups.has(key)) groups.set(key, { klass: klassFor, rows: [] })
+        groups.get(key).rows.push(row)
+      })
+
+      let totalCreated = 0
+      const allErrors = []
+      let weeksUsed = Number(weeks) || 8
+      for (const group of groups.values()) {
+        if (!group.klass) {
+          allErrors.push({ row: 0, message: `Unknown class “${group.rows[0]?.class}”.` })
+          continue
+        }
+        const groupPayload = group.rows.map(({ _classId, ...rest }) => rest)
+        const response = await auth.backend.importSessions(group.klass.id, groupPayload, weeksUsed)
+        totalCreated += response.created ?? 0
+        weeksUsed = response.weeks ?? weeksUsed
+        if (response.errors?.length) allErrors.push(...response.errors)
+      }
+
+      setResult({ created: totalCreated, errors: allErrors, weeks: weeksUsed, skipped: issueCount })
       setStep(2)
       toast.success(
-        `${response.created} sessions imported`,
-        `${klass?.code} · ${response.weeks ?? weeks} weeks`,
+        `${totalCreated} sessions imported`,
+        `${groups.size} class${groups.size === 1 ? '' : 'es'} · ${weeksUsed} weeks`,
       )
       onImported?.()
     } catch (saveError) {
@@ -280,7 +306,7 @@ export function TimetableImport({ open, onClose, classes = [], defaultClassId, o
                 title={extracting ? 'Reading the timetable…' : 'Drop a timetable photo or PDF'}
                 subtitle="PNG, JPG, WEBP or PDF · up to 10 MB · AI extracts days, times, modules and rooms"
                 formats={['PNG', 'JPG', 'PDF']}
-                disabled={extracting || !classId}
+                disabled={extracting || !classes.length}
               />
 
               {file ? (
