@@ -81,6 +81,7 @@ insert into public.profiles (
 -- Classes
 -- ----------------------------------------------------------------------------
 
+drop table if exists seed_classes;
 create temporary table seed_classes (
   class_index int primary key,
   id uuid not null,
@@ -92,7 +93,7 @@ create temporary table seed_classes (
   room text not null,
   color text not null,
   size int not null
-) on commit drop;
+);
 
 insert into seed_classes values
   (1, '44444444-4444-4444-8444-444444444401', 'GI-3A', 'Génie Informatique — 3A', '3ème année', 'Génie Informatique', '22222222-2222-4222-8222-222222222201', 'Salle B07', 'indigo', 32),
@@ -124,6 +125,7 @@ from seed_classes;
 -- Modules
 -- ----------------------------------------------------------------------------
 
+drop table if exists seed_modules;
 create temporary table seed_modules (
   class_index int not null,
   ord int not null,
@@ -132,7 +134,7 @@ create temporary table seed_modules (
   credits int not null,
   hours int not null,
   primary key (class_index, ord)
-) on commit drop;
+);
 
 insert into seed_modules values
   (1, 1, 'Développement Web Avancé', 'DWA-301', 6, 48),
@@ -185,7 +187,8 @@ join seed_classes sc using (class_index);
 -- Students
 -- ----------------------------------------------------------------------------
 
-create temporary table seed_first_names (idx int primary key, name text not null) on commit drop;
+drop table if exists seed_first_names;
+create temporary table seed_first_names (idx int primary key, name text not null);
 insert into seed_first_names values
   (1, 'Youssef'), (2, 'Mehdi'), (3, 'Omar'), (4, 'Hamza'), (5, 'Reda'),
   (6, 'Anas'), (7, 'Yassine'), (8, 'Karim'), (9, 'Amine'), (10, 'Ilyas'),
@@ -200,7 +203,8 @@ insert into seed_first_names values
   (51, 'Kenza'), (52, 'Lamiae'), (53, 'Maryam'), (54, 'Nour'), (55, 'Oumaima'),
   (56, 'Rania'), (57, 'Sanae'), (58, 'Yasmine'), (59, 'Zahra'), (60, 'Ihsane');
 
-create temporary table seed_last_names (idx int primary key, name text not null) on commit drop;
+drop table if exists seed_last_names;
+create temporary table seed_last_names (idx int primary key, name text not null);
 insert into seed_last_names values
   (1, 'El Amrani'), (2, 'Bennani'), (3, 'Ouazzani'), (4, 'El Idrissi'), (5, 'Benjelloun'),
   (6, 'Tazi'), (7, 'Berrada'), (8, 'Chraibi'), (9, 'Alaoui'), (10, 'Sbai'),
@@ -246,6 +250,7 @@ join seed_last_names ln on ln.idx = 1 + ((sc.class_index * 11 + g.i * 5) % 40);
 -- Weekly timetable slots
 -- ----------------------------------------------------------------------------
 
+drop table if exists seed_slots;
 create temporary table seed_slots (
   class_index int not null,
   day int not null,
@@ -253,7 +258,7 @@ create temporary table seed_slots (
   end_time time not null,
   module_code text not null,
   room text not null
-) on commit drop;
+);
 
 insert into seed_slots values
   (1, 1, '08:30', '10:00', 'DWA-301', 'Labo Informatique 1'),
