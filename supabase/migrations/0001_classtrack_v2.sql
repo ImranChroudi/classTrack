@@ -2406,7 +2406,9 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object('id', id, 'full_name', full_name) order by full_name), '[]'::jsonb)
   into v_teachers
   from public.profiles
-  where institution_id = v_profile.institution_id and role = 'teacher';
+  where institution_id = v_profile.institution_id
+    and role = 'teacher'
+    and (v_profile.role = 'admin' or id = v_profile.id);
 
   select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'code', c.code) order by c.code), '[]'::jsonb)
   into v_classes

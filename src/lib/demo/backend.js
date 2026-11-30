@@ -1579,9 +1579,9 @@ export function createDemoBackend() {
         sessions: sessionsRows,
         trend: trendBuckets(state, sessions, 8),
         range: { from: from.toISOString(), to: to.toISOString() },
-        teachers: state.profiles.filter((item) => item.role === 'teacher').map((item) => ({ id: item.id, full_name: item.full_name })),
-        classes: state.classes.map((item) => ({ id: item.id, name: item.name, code: item.code })),
-        modules: state.modules.map((item) => ({ id: item.id, name: item.name, code: item.code, class_id: item.class_id })),
+        teachers: (profile.role === 'admin' ? state.profiles.filter((item) => item.role === 'teacher') : [profile]).map((item) => ({ id: item.id, full_name: item.full_name })),
+        classes: (profile.role === 'admin' ? state.classes : state.classes.filter((item) => item.teacher_id === profile.id)).map((item) => ({ id: item.id, name: item.name, code: item.code })),
+        modules: (profile.role === 'admin' ? state.modules : state.modules.filter((item) => item.teacher_id === profile.id)).map((item) => ({ id: item.id, name: item.name, code: item.code, class_id: item.class_id })),
       })
     },
 
