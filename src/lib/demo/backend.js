@@ -148,6 +148,7 @@ function trendBuckets(state, sessionList, weeks = 8) {
     )
     const records = state.attendance.filter((record) => ids.has(record.session_id))
     const counts = countsFor(records)
+    if (index === 0 && counts.total === 0) continue
     buckets.push({
       label: format(start, 'd MMM'),
       week: format(start, 'yyyy-MM-dd'),

@@ -421,6 +421,9 @@ as $$
         'sessions', s.session_count
       )
       order by w.week_start
+    ) filter (
+      where w.week_start < date_trunc('week', now())
+        or (s.stats ->> 'total')::int > 0
     ),
     '[]'::jsonb
   )

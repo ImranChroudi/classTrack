@@ -217,7 +217,7 @@ export default function Timetable() {
         ) : view === 'week' ? (
           <div style={{ padding: 16 }}>
             <div className="timetable-scroll">
-              <div className="timetable" style={{ gridTemplateColumns: '64px repeat(6, minmax(0, 1fr))' }}>
+              <div className="timetable" style={{ gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))` }}>
                 <div className="tt-head" style={{ borderLeft: 0 }}>
                   <div className="tt-day">Week</div>
                   <div className="tt-date">{fmtDate(days[0], 'yyyy')}</div>

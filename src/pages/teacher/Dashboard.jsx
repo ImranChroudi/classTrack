@@ -265,7 +265,7 @@ export default function TeacherDashboard() {
               <>
                 <div className="row gap-16 mb-12" style={{ alignItems: 'baseline' }}>
                   <span style={{ fontSize: 30, fontWeight: 680, letterSpacing: '-0.04em' }}>{last?.rate ?? 0}%</span>
-                  <span className="small muted">current week · {last?.total ?? 0} marks</span>
+                  <span className="small muted">week of {last?.label ?? '—'} · {last?.total ?? 0} marks</span>
                 </div>
                 <AreaChart data={trend} height={200} />
                 <div className="chart-legend mt-8">
