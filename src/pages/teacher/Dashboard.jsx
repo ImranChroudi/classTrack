@@ -387,9 +387,9 @@ export default function TeacherDashboard() {
                   <span className="li-icon" style={!item.read_at ? { background: 'var(--indigo-50)', color: 'var(--indigo-700)', borderColor: 'var(--indigo-100)' } : undefined}>
                     <Clock size={14} />
                   </span>
-                  <span className="li-main">
+                  <span className="li-main overflow-hidden">
                     <span className="li-title">{item.title}</span>
-                    <span className="li-sub truncate">{item.body}</span>
+                    <span className="li-sub truncate overflow-hidden">{item.body}</span>
                   </span>
                   <span className="li-time">{fromNow(item.created_at)}</span>
                 </Link>
