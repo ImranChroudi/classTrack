@@ -380,7 +380,7 @@ export default function AttendanceSession() {
     }
   }
 
-  const generateQr = async () => {
+  const generateQr = useCallback(async (silent = false) => {
     setQrBusy(true)
     try {
       const token = await auth.backend.createAttendanceToken(sessionId, 4)
@@ -395,13 +395,13 @@ export default function AttendanceSession() {
       setQrImage(image)
       setMethod('qr')
       setParams({ method: 'qr' }, { replace: true })
-      toast.success('Check-in code ready', 'Valid for 4 seconds.')
+      if (!silent) toast.success('Check-in code ready', 'Valid for 4 seconds.')
     } catch (qrError) {
       toast.error('Could not create a code', qrError.message)
     } finally {
       setQrBusy(false)
     }
-  }
+  }, [sessionId, setParams])
 
   const stopQr = () => {
     setQr(null)
@@ -419,6 +419,13 @@ export default function AttendanceSession() {
 
   const qrExpired = qr ? new Date(qr.expires_at).getTime() < now : false
   const qrRemaining = qr ? Math.max(0, (new Date(qr.expires_at).getTime() - now) / 1000) : 0
+
+  useEffect(() => {
+    if (method !== 'qr' || !qr || qrBusy) return undefined
+    if (!qrExpired) return undefined
+    generateQr(true)
+    return undefined
+  }, [method, qr, qrExpired, qrBusy, generateQr, now])
 
   const remaining = session
     ? liveNow
