@@ -1356,7 +1356,7 @@ export function createDemoBackend() {
     },
 
     /* --------------------------- attendance --------------------------- */
-    async createAttendanceToken(sessionId, minutes = 15) {
+    async createAttendanceToken(sessionId, seconds = 4) {
       await delay(150)
       const profile = requireTeacher()
       const session = guardSession(sessionId, profile)
@@ -1369,7 +1369,7 @@ export function createDemoBackend() {
         session_id: session.id,
         code,
         token: uid('qr'),
-        expires_at: new Date(Date.now() + minutes * 60000).toISOString(),
+        expires_at: new Date(Date.now() + seconds * 1000).toISOString(),
         created_at: new Date().toISOString(),
         created_by: profile.id,
         active: true,

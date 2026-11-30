@@ -267,7 +267,6 @@ export default function AttendanceSession() {
   const [faceOpen, setFaceOpen] = useState(false)
   const [qr, setQr] = useState(null)
   const [qrImage, setQrImage] = useState('')
-  const [qrMinutes, setQrMinutes] = useState(15)
   const [qrBusy, setQrBusy] = useState(false)
   const [resetOpen, setResetOpen] = useState(false)
 
@@ -384,7 +383,7 @@ export default function AttendanceSession() {
   const generateQr = async () => {
     setQrBusy(true)
     try {
-      const token = await auth.backend.createAttendanceToken(sessionId, qrMinutes)
+      const token = await auth.backend.createAttendanceToken(sessionId, 4)
       const url = `${window.location.origin}/check-in?token=${encodeURIComponent(token.token)}`
       const image = await QRCode.toDataURL(url, {
         width: 420,
@@ -396,7 +395,7 @@ export default function AttendanceSession() {
       setQrImage(image)
       setMethod('qr')
       setParams({ method: 'qr' }, { replace: true })
-      toast.success('Check-in code ready', `Valid for ${qrMinutes} minutes.`)
+      toast.success('Check-in code ready', 'Valid for 4 seconds.')
     } catch (qrError) {
       toast.error('Could not create a code', qrError.message)
     } finally {
@@ -728,11 +727,9 @@ export default function AttendanceSession() {
                   </div>
                 ) : (
                   <div className="stack gap-10">
-                    <Field label="Code validity" htmlFor="qr-minutes">
-                      <Select id="qr-minutes" value={qrMinutes} onChange={(event) => setQrMinutes(Number(event.target.value))}>
-                        {[5, 10, 15, 20, 30, 45].map((minutes) => <option key={minutes} value={minutes}>{minutes} minutes</option>)}
-                      </Select>
-                    </Field>
+                    <p className="xs muted" style={{ lineHeight: 1.55 }}>
+                      This code expires 4 seconds after it is generated. Generate it just before students scan.
+                    </p>
                     <Button variant="primary" icon={QrCode} onClick={generateQr} loading={qrBusy} block>
                       Generate QR code
                     </Button>

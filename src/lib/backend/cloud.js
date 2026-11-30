@@ -318,8 +318,8 @@ export function createCloudBackend(client) {
     },
 
     /* ----------------------------- attendance ---------------------------- */
-    async createAttendanceToken(sessionId, minutes = 15) {
-      return rpc('create_attendance_token', { p_session_id: sessionId, p_minutes: minutes })
+    async createAttendanceToken(sessionId, seconds = 4) {
+      return rpc('create_attendance_token', { p_session_id: sessionId, p_seconds: seconds })
     },
 
     async getPublicSession(token) {
