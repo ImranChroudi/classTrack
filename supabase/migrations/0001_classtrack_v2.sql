@@ -1736,7 +1736,7 @@ begin
 end;
 $$;
 
-create or replace function public.create_attendance_token(p_session_id uuid, p_seconds integer default 4)
+create or replace function public.create_attendance_token(p_session_id uuid, p_seconds integer default 10)
 returns jsonb
 language plpgsql
 security definer
@@ -1757,10 +1757,10 @@ begin
     raise exception 'You do not have access to this session.' using errcode = '42501';
   end if;
 
-  v_code := upper(substr(md5(random()::text || clock_timestamp()::text), 1, 8));
+  v_code := upper(substr(md5(random()::text || clock_timestamp()::text), 1, 5));
 
   insert into public.attendance_tokens (session_id, code, expires_at, created_by)
-  values (p_session_id, v_code, now() + (greatest(1, least(coalesce(p_seconds, 4), 7200)) * interval '1 second'), v_profile.id)
+  values (p_session_id, v_code, now() + (greatest(1, least(coalesce(p_seconds, 10), 7200)) * interval '1 second'), v_profile.id)
   returning * into v_row;
 
   return to_jsonb(v_row);

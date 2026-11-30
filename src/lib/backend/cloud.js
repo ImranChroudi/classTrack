@@ -318,7 +318,7 @@ export function createCloudBackend(client) {
     },
 
     /* ----------------------------- attendance ---------------------------- */
-    async createAttendanceToken(sessionId, seconds = 4) {
+    async createAttendanceToken(sessionId, seconds = 10) {
       return rpc('create_attendance_token', { p_session_id: sessionId, p_seconds: seconds })
     },
 

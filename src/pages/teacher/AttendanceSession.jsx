@@ -383,7 +383,7 @@ export default function AttendanceSession() {
   const generateQr = useCallback(async (silent = false) => {
     setQrBusy(true)
     try {
-      const token = await auth.backend.createAttendanceToken(sessionId, 4)
+      const token = await auth.backend.createAttendanceToken(sessionId, 10)
       const url = `${window.location.origin}/check-in?token=${encodeURIComponent(token.token)}`
       const image = await QRCode.toDataURL(url, {
         width: 420,
@@ -395,7 +395,7 @@ export default function AttendanceSession() {
       setQrImage(image)
       setMethod('qr')
       setParams({ method: 'qr' }, { replace: true })
-      if (!silent) toast.success('Check-in code ready', 'Valid for 4 seconds.')
+      if (!silent) toast.success('Check-in code ready', 'Valid for 10 seconds.')
     } catch (qrError) {
       toast.error('Could not create a code', qrError.message)
     } finally {
@@ -735,7 +735,7 @@ export default function AttendanceSession() {
                 ) : (
                   <div className="stack gap-10">
                     <p className="xs muted" style={{ lineHeight: 1.55 }}>
-                      This code expires 4 seconds after it is generated. Generate it just before students scan.
+                      This code expires 10 seconds after it is generated. Generate it just before students scan.
                     </p>
                     <Button variant="primary" icon={QrCode} onClick={generateQr} loading={qrBusy} block>
                       Generate QR code

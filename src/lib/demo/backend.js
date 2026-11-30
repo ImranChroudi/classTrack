@@ -1356,14 +1356,14 @@ export function createDemoBackend() {
     },
 
     /* --------------------------- attendance --------------------------- */
-    async createAttendanceToken(sessionId, seconds = 4) {
+    async createAttendanceToken(sessionId, seconds = 10) {
       await delay(150)
       const profile = requireTeacher()
       const session = guardSession(sessionId, profile)
       state.tokens = state.tokens.filter((token) => new Date(token.expires_at) > new Date())
       const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
       let code = ''
-      for (let i = 0; i < 8; i += 1) code += alphabet[Math.floor(Math.random() * alphabet.length)]
+      for (let i = 0; i < 5; i += 1) code += alphabet[Math.floor(Math.random() * alphabet.length)]
       const token = {
         id: uid('token'),
         session_id: session.id,
