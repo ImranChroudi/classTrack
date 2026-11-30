@@ -1,0 +1,2198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>ClassTrack — Product walkthrough</title>
+  <style>
+    :root {
+      --ink: #0B1A2E;
+      --ink-soft: #122943;
+      --paper: #F5F1E8;
+      --white: #FFFFFF;
+      --ember: #F4654C;
+      --ember-deep: #C44630;
+      --mint: #2FB68F;
+      --slate: #55667A;
+      --hairline: #DDE3E9;
+      --dark-muted: #A9B8C8;
+      --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --mono: "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+      --base-w: 1440px;
+      --base-h: 810px;
+      --controls-h: 76px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { height: 100%; margin: 0; }
+
+    body {
+      overflow: hidden;
+      background: #06111E;
+      color: var(--ink);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    button { font: inherit; }
+
+    .icon-defs {
+      position: absolute;
+      width: 0;
+      height: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .viewport {
+      position: fixed;
+      inset: 0 0 var(--controls-h) 0;
+      overflow: hidden;
+      padding: 24px;
+      transition: right .32s ease, bottom .32s ease;
+    }
+
+    .stage {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: var(--base-w);
+      height: var(--base-h);
+      transform: translate(-50%, -50%) scale(var(--deck-scale, 1));
+      transform-origin: center center;
+      background: var(--paper);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, .42);
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      width: var(--base-w);
+      height: var(--base-h);
+      overflow: hidden;
+      padding: 54px 64px 54px 132px;
+      background-color: var(--paper);
+      background-image:
+        radial-gradient(circle at 92% 8%, rgba(244, 101, 76, .07), transparent 27%),
+        radial-gradient(circle at 8% 94%, rgba(47, 182, 143, .06), transparent 24%),
+        repeating-linear-gradient(0deg, rgba(11, 26, 46, .022) 0 1px, transparent 1px 7px);
+      opacity: 0;
+      visibility: hidden;
+      transform: translateX(24px);
+      transition: opacity .42s ease, transform .42s ease, visibility .42s ease;
+    }
+
+    .slide.is-active {
+      opacity: 1;
+      visibility: visible;
+      transform: none;
+    }
+
+    .slide::before {
+      content: "";
+      position: absolute;
+      left: 104px;
+      top: 54px;
+      bottom: 54px;
+      width: 1px;
+      background: var(--hairline);
+      pointer-events: none;
+    }
+
+    .slide-dark {
+      color: var(--paper);
+      background-color: var(--ink);
+      background-image:
+        radial-gradient(circle at 88% 10%, rgba(244, 101, 76, .16), transparent 31%),
+        radial-gradient(circle at 10% 92%, rgba(47, 182, 143, .11), transparent 27%),
+        repeating-linear-gradient(90deg, rgba(255, 255, 255, .028) 0 1px, transparent 1px 72px);
+    }
+
+    .slide-dark::before { background: rgba(245, 241, 232, .18); }
+
+    .slide-no {
+      position: absolute;
+      left: 30px;
+      top: 54px;
+      z-index: 2;
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      font-family: var(--serif);
+      font-size: 30px;
+      letter-spacing: .12em;
+      color: var(--slate);
+    }
+
+    .slide-dark .slide-no { color: #8FA2B7; }
+
+    .eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      margin: 0;
+      color: var(--ember-deep);
+      font-size: 11px;
+      font-weight: 750;
+      letter-spacing: .23em;
+      line-height: 1;
+      text-transform: uppercase;
+    }
+
+    .eyebrow::before {
+      content: "";
+      flex: none;
+      width: 22px;
+      height: 2px;
+      background: currentColor;
+    }
+
+    .slide-dark .eyebrow { color: var(--ember); }
+
+    .slide h1,
+    .slide h2 {
+      margin: 16px 0 0;
+      font-family: var(--serif);
+      font-weight: 400;
+      letter-spacing: -.035em;
+      line-height: .98;
+      text-wrap: balance;
+    }
+
+    .slide h1 { font-size: 92px; }
+    .slide h2 { font-size: 54px; max-width: 900px; }
+
+    .lede {
+      margin: 16px 0 0;
+      max-width: 620px;
+      color: var(--slate);
+      font-size: 17px;
+      line-height: 1.55;
+    }
+
+    .slide-dark .lede { color: var(--dark-muted); }
+
+    .reveal { opacity: 0; transform: translateY(15px); }
+
+    .slide.is-active .reveal {
+      animation: reveal-up .58s cubic-bezier(.2, .8, .2, 1) both;
+    }
+
+    .slide.is-active .reveal.d1 { animation-delay: .10s; }
+    .slide.is-active .reveal.d2 { animation-delay: .18s; }
+    .slide.is-active .reveal.d3 { animation-delay: .26s; }
+    .slide.is-active .reveal.d4 { animation-delay: .34s; }
+    .slide.is-active .reveal.d5 { animation-delay: .42s; }
+    .slide.is-active .reveal.d6 { animation-delay: .50s; }
+    .slide.is-active .reveal.d7 { animation-delay: .58s; }
+
+    @keyframes reveal-up {
+      to { opacity: 1; transform: none; }
+    }
+
+    .frame {
+      display: flex;
+      flex-direction: column;
+      margin: 0;
+      overflow: hidden;
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      background: var(--white);
+      box-shadow: 0 18px 42px rgba(11, 26, 46, .13);
+    }
+
+    .frame__chrome {
+      display: flex;
+      flex: none;
+      align-items: center;
+      gap: 9px;
+      height: 30px;
+      padding: 0 13px;
+      border-bottom: 1px solid var(--hairline);
+      background: #FFFFFF;
+      color: var(--slate);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+    }
+
+    .frame__dots { display: flex; gap: 5px; }
+
+    .frame__dots i {
+      display: block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #CBD4DE;
+    }
+
+    .frame__dots i:first-child { background: var(--ember); }
+    .frame__dots i:nth-child(2) { background: #E8B24C; }
+    .frame__dots i:last-child { background: var(--mint); }
+
+    .frame__chrome span {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .frame__media {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      background: #EEF2F5;
+    }
+
+    .frame__media img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center top;
+    }
+
+    .frame__caption {
+      display: flex;
+      flex: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      height: 36px;
+      padding: 0 14px;
+      border-top: 1px solid var(--hairline);
+      background: #FAF9F5;
+      color: var(--slate);
+      font-size: 10px;
+      font-weight: 650;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+    }
+
+    .frame__caption b {
+      color: var(--ink);
+      font-weight: 800;
+    }
+
+    .frame__caption span:last-child { text-align: right; }
+
+    .thumb {
+      position: relative;
+      margin: 0;
+      overflow: hidden;
+      border: 1px solid var(--hairline);
+      border-radius: 9px;
+      background: #FFFFFF;
+      box-shadow: 0 12px 30px rgba(11, 26, 46, .14);
+    }
+
+    .thumb img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center top;
+    }
+
+    .thumb figcaption {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 9px 11px;
+      background: linear-gradient(transparent, rgba(11, 26, 46, .88));
+      color: #FFFFFF;
+      font-size: 10px;
+      font-weight: 750;
+      letter-spacing: .15em;
+      text-transform: uppercase;
+    }
+
+    /* 01 — Title */
+    .title-slide { background-color: var(--ink); }
+
+    .title-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: absolute;
+      left: 132px;
+      right: 64px;
+      top: 52px;
+    }
+
+    .brand-mark {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      color: var(--paper);
+      font-size: 12px;
+      font-weight: 750;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+    }
+
+    .brand-mark b {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border: 1px solid rgba(245, 241, 232, .5);
+      border-radius: 7px;
+      font-family: var(--serif);
+      font-size: 15px;
+      font-weight: 400;
+      letter-spacing: 0;
+    }
+
+    .title-meta {
+      color: #9FAFC0;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .2em;
+      text-transform: uppercase;
+    }
+
+    .title-copy {
+      position: absolute;
+      left: 132px;
+      top: 185px;
+      width: 690px;
+    }
+
+    .title-copy h1 {
+      margin-top: 20px;
+      font-size: 96px;
+      line-height: .94;
+    }
+
+    .title-copy h1 em {
+      display: block;
+      color: var(--ember);
+      font-style: normal;
+    }
+
+    .title-sub {
+      margin: 28px 0 0;
+      max-width: 580px;
+      color: #C4D0DB;
+      font-size: 19px;
+      line-height: 1.55;
+    }
+
+    .title-tag {
+      position: absolute;
+      left: 132px;
+      bottom: 62px;
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border: 1px solid rgba(245, 241, 232, .26);
+      border-radius: 999px;
+      color: var(--paper);
+      font-size: 10px;
+      font-weight: 750;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+    }
+
+    .title-tag::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--mint);
+      box-shadow: 0 0 0 4px rgba(47, 182, 143, .16);
+    }
+
+    .title-slab {
+      position: absolute;
+      right: 48px;
+      top: 82px;
+      width: 482px;
+      height: 616px;
+      border-radius: 14px;
+      background: var(--ember);
+      transform: rotate(-2.2deg);
+      opacity: .92;
+    }
+
+    .title-frame {
+      position: absolute;
+      right: 66px;
+      top: 96px;
+      width: 482px;
+      height: 616px;
+      transform: rotate(1.1deg);
+    }
+
+    /* 02 — Problem */
+    .problem-grid {
+      position: absolute;
+      left: 132px;
+      right: 64px;
+      top: 278px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+
+    .problem-card {
+      min-height: 208px;
+      padding: 20px;
+      border: 1px solid var(--hairline);
+      border-top: 3px solid var(--ink);
+      background: rgba(255, 255, 255, .72);
+    }
+
+    .problem-card:nth-child(2) { transform: translateY(13px); border-top-color: var(--slate); }
+    .problem-card:nth-child(3) { transform: translateY(-7px); border-top-color: var(--ember); }
+    .problem-card:nth-child(4) { transform: translateY(8px); border-top-color: var(--mint); }
+
+    .problem-card .num {
+      color: var(--ember-deep);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .22em;
+    }
+
+    .problem-card h3 {
+      margin: 18px 0 10px;
+      font-family: var(--serif);
+      font-size: 26px;
+      font-weight: 400;
+      line-height: 1.08;
+    }
+
+    .problem-card p {
+      margin: 0;
+      color: var(--slate);
+      font-size: 13px;
+      line-height: 1.48;
+    }
+
+    .answer-band {
+      position: absolute;
+      left: 132px;
+      right: 64px;
+      bottom: 56px;
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      height: 122px;
+      padding: 0 32px;
+      background: var(--ember);
+      color: var(--ink);
+    }
+
+    .answer-band .label {
+      flex: none;
+      width: 110px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .2em;
+      line-height: 1.5;
+      text-transform: uppercase;
+    }
+
+    .answer-band p {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 34px;
+      letter-spacing: -.025em;
+      line-height: 1.1;
+    }
+
+    /* 03 — Three lenses */
+    .lens-columns {
+      position: absolute;
+      left: 132px;
+      right: 64px;
+      top: 224px;
+      bottom: 56px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-top: 1px solid rgba(245, 241, 232, .24);
+    }
+
+    .lens-col {
+      display: flex;
+      flex-direction: column;
+      padding: 22px 24px 0;
+      border-right: 1px solid rgba(245, 241, 232, .18);
+    }
+
+    .lens-col:first-child { padding-left: 0; }
+    .lens-col:last-child { padding-right: 0; border-right: 0; }
+
+    .role-num {
+      color: var(--ember);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .22em;
+    }
+
+    .lens-col h3 {
+      margin: 11px 0 5px;
+      font-family: var(--serif);
+      font-size: 37px;
+      font-weight: 400;
+      letter-spacing: -.025em;
+    }
+
+    .role-desc {
+      min-height: 38px;
+      margin: 0;
+      color: var(--dark-muted);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .lens-bullets {
+      margin: 16px 0 18px;
+      padding: 0;
+      list-style: none;
+    }
+
+    .lens-bullets li {
+      position: relative;
+      padding: 8px 0 8px 17px;
+      border-top: 1px solid rgba(245, 241, 232, .16);
+      color: #E3E9EF;
+      font-size: 12.5px;
+      line-height: 1.42;
+    }
+
+    .lens-bullets li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 15px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--mint);
+    }
+
+    .lens-col:nth-child(2) .lens-bullets li::before { background: var(--ember); }
+    .lens-col:nth-child(3) .lens-bullets li::before { background: #D5DEE7; }
+
+    .lens-thumb {
+      position: relative;
+      height: 208px;
+      margin-top: auto;
+      overflow: hidden;
+      border: 1px solid rgba(245, 241, 232, .24);
+      border-radius: 8px;
+      background: #FFFFFF;
+    }
+
+    .lens-thumb img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center top;
+    }
+
+    .lens-thumb span {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      padding: 7px 11px;
+      background: var(--ink);
+      color: var(--paper);
+      font-size: 10px;
+      font-weight: 750;
+      letter-spacing: .17em;
+      text-transform: uppercase;
+    }
+
+    /* 04 — Teacher workspace */
+    .workspace-layout {
+      position: absolute;
+      left: 132px;
+      right: 64px;
+      top: 220px;
+      bottom: 56px;
+      display: grid;
+      grid-template-columns: 1fr 610px;
+      gap: 42px;
+    }
+
+    .metric-stack { margin-top: 24px; display: grid; gap: 14px; }
+
+    .metric-row {
+      display: grid;
+      grid-template-columns: 106px 1fr;
+      gap: 14px;
+      align-items: baseline;
+      padding-top: 13px;
+      border-top: 1px solid var(--hairline);
+    }
+
+    .metric-row .k {
+      color: var(--slate);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .17em;
+      text-transform: uppercase;
+    }
+
+    .metric-row .v {
+      font-family: var(--serif);
+      font-size: 23px;
+      line-height: 1.15;
+    }
+
+    .metric-row .v em { color: var(--ember-deep); font-style: normal; }
+
+    /* 05 — Live attendance */
+    .attendance-layout {
+      position: absolute;
+      left: 132px;
+      right: 64px;
+      top: 220px;
+      bottom: 56px;
+      display: grid;
+      grid-template-columns: 254px 1fr 352px;
+      gap: 24px;
+    }
+
+    .status-rail h3 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 27px;
+      font-weight: 400;
+      line-height: 1.1;
+    }
+
+    .status-list {
+      margin: 22px 0 18px;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      gap: 8px;
+    }
+
+    .status-list li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: #E4EAF0;
+      font-size: 13px;
+      font-weight: 650;
+    }
+
+    .status-list li::before {
+      content: "";
+      width: 20px;
+      height: 3px;
+      background: var(--slate);
+    }
+
+    .status-list li.present::before { background: var(--mint); }
+    .status-list li.absent::before { background: var(--ember); }
+    .status-list li.late::before { background: #E8B24C; }
+    .status-list li.excused::before { background: #9BAAC0; }
+
+    .status-note {
+      padding-top: 16px;
+      border-top: 1px solid rgba(245, 241, 232, .2);
+      color: var(--dark-muted);
+      font-size: 12.5px;
+      line-height: 1.55;
+    }
+
+    .status-note b { color: var(--paper); font-weight: 700; }
+
+    .qr-note {
+      margin: 10px 0 0;
+      color: var(--dark-muted);
+      font-size: 11px;
+      line-height: 1.45;
+      text-align: right;
+    }
+
+    /* 06 — Timetable */
+    .timetable-layout {
+      position: absolute;
+      left: 132px;
+      right: 64px;
+      top: 220px;
+      bottom: 56px;
+      display: grid;
+      grid-template-columns: 468px 1fr;
+      gap: 34px;
+    }
+
+    .import-list { display: grid; gap: 15px; margin: 24px 0 0; }
+
+    .import-item {
+      display: grid;
+      grid-template-columns: 52px 1fr;
+      gap: 14px;
+      padding-top: 14px;
+      border-top: 1px solid var(--hairline);
+    }
+
+    .import-item .n {
+      color: var(--ember-deep);
+      font-family: var(--serif);
+      font-size: 38px;
+      line-height: .85;
+    }
+
+    .import-item h3 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      font-weight: 750;
+      letter-spacing: -.01em;
+    }
+
+    .import-item p {
+      margin: 0;
+      color: var(--slate);
+      font-size: 13px;
+      line-height: 1.46;
+    }
+
+    .confirm-note {
+      margin-top: auto;
+      padding: 18px 20px;
+      border-radius: 10px;
+      background: var(--ink);
+      color: var(--paper);
+    }
+
+    .confirm-note strong {
+      display: block;
+      font-family: var(--serif);
+      font-size: 22px;
+      font-weight: 400;
+    }
+
+    .confirm-note span {
+      display: block;
+      margin-top: 7px;
+      color: #A9B8C8;
+      font-size: 11px;
+      letter-spacing: .09em;
+      text-transform: uppercase;
+    }
+
+    /* 07 — Reports */
+    .reports-layout {
+      position: absolute;
+      left: 132px;
+      right: 64px;
+      top: 220px;
+      bottom: 56px;
+      display: grid;
+      grid-template-columns: 318px 1fr;
+      gap: 32px;
+    }
+
+    .report-features {
+      margin: 21px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .report-features li {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--hairline);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .report-features li::before {
+      content: "↗";
+      margin-right: 10px;
+      color: var(--ember-deep);
+      font-weight: 800;
+    }
+
+    .report-quote {
+      margin: 24px 0 0;
+      padding-left: 17px;
+      border-left: 3px solid var(--ember);
+      color: var(--ink);
+      font-family: var(--serif);
+      font-size: 23px;
+      font-style: italic;
+      line-height: 1.24;
+    }
+
+    .reports-visual { position: relative; min-width: 0; min-height: 0; height: 100%; }
+
+    .reports-layout > *,
+    .student-layout > *,
+    .student-side,
+    .student-side .frame { min-height: 0; }
+
+    .admin-report-thumb {
+      position: absolute;
+      right: -18px;
+      bottom: -18px;
+      width: 254px;
+      height: 172px;
+      border: 6px solid var(--paper);
+    }
+
+    /* 08 — Institution view */
+    .command-layout {
+      position: absolute;
+      left: 132px;
+      right: 64px;
+      top: 220px;
+      bottom: 56px;
+      display: grid;
+      grid-template-columns: 570px 1fr;
+      gap: 34px;
+    }
+
+    .command-stats {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 11px;
+      margin-top: 21px;
+    }
+
+    .stat-card {
+      padding: 13px 14px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, .86);
+    }
+
+    .stat-card .big {
+      display: block;
+      font-family: var(--serif);
+      font-size: 31px;
+      line-height: 1;
+    }
+
+    .stat-card .label {
+      display: block;
+      margin-top: 6px;
+      color: var(--slate);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .15em;
+      text-transform: uppercase;
+    }
+
+    .command-lines {
+      margin: 18px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .command-lines li {
+      padding: 9px 0;
+      border-top: 1px solid var(--hairline);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .command-lines li span { color: var(--ember-deep); margin-right: 9px; }
+
+    .admin-teachers-thumb {
+      height: 172px;
+      margin-top: auto;
+    }
+
+    /* 09 — Student + public */
+    .student-layout {
+      position: absolute;
+      left: 132px;
+      right: 64px;
+      top: 220px;
+      bottom: 56px;
+      display: grid;
+      grid-template-columns: 300px 370px 1fr;
+      gap: 24px;
+    }
+
+    .student-layout .frame__media img {
+      object-fit: contain;
+      object-position: center;
+      padding: 8px;
+    }
+
+    .student-copy h3 {
+      margin: 20px 0 12px;
+      font-family: var(--serif);
+      font-size: 25px;
+      font-weight: 400;
+      line-height: 1.12;
+    }
+
+    .student-points {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .student-points li {
+      padding: 10px 0;
+      border-top: 1px solid var(--hairline);
+      font-size: 12.5px;
+      line-height: 1.4;
+    }
+
+    .student-points li b {
+      display: inline-block;
+      min-width: 12px;
+      color: var(--mint);
+    }
+
+    .public-callout {
+      margin-top: 18px;
+      padding: 14px;
+      border-left: 3px solid var(--ember);
+      background: rgba(244, 101, 76, .09);
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+
+    .public-callout code,
+    .command-code code {
+      font-family: var(--mono);
+      font-size: .94em;
+      font-weight: 700;
+    }
+
+    .student-side {
+      display: grid;
+      grid-template-rows: 1fr 1fr;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    /* 10 — Architecture */
+    .flow {
+      position: absolute;
+      left: 132px;
+      right: 64px;
+      top: 236px;
+      height: 220px;
+    }
+
+    .flow-track {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      top: 50%;
+      height: 1px;
+      background: linear-gradient(90deg, rgba(244, 101, 76, .1), var(--ember), rgba(47, 182, 143, .8), rgba(245, 241, 232, .2));
+    }
+
+    .flow-nodes {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 26px;
+      height: 100%;
+    }
+
+    .flow-node {
+      position: relative;
+      align-self: center;
+      min-height: 132px;
+      padding: 15px 16px;
+      border: 1px solid rgba(245, 241, 232, .25);
+      border-radius: 10px;
+      background: rgba(255, 255, 255, .055);
+    }
+
+    .flow-node:nth-child(even) { transform: translateY(24px); }
+    .flow-node:nth-child(3) { border-color: rgba(244, 101, 76, .65); }
+
+    .flow-node::after {
+      content: "→";
+      position: absolute;
+      right: -22px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--ember);
+      font-family: var(--sans);
+      font-size: 20px;
+    }
+
+    .flow-node:last-child::after { content: ""; }
+
+    .flow-node .stage-no {
+      color: var(--ember);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .2em;
+    }
+
+    .flow-node h3 {
+      margin: 9px 0 7px;
+      font-family: var(--serif);
+      font-size: 19px;
+      font-weight: 400;
+      line-height: 1.12;
+    }
+
+    .flow-node p {
+      margin: 0;
+      color: #AFC0D0;
+      font-size: 11px;
+      line-height: 1.4;
+    }
+
+    .security {
+      position: absolute;
+      left: 132px;
+      top: 500px;
+      width: 690px;
+    }
+
+    .security h3,
+    .tech-chips h3 {
+      margin: 0 0 12px;
+      color: var(--paper);
+      font-family: var(--serif);
+      font-size: 22px;
+      font-weight: 400;
+    }
+
+    .security-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 22px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .security-list li {
+      padding-top: 8px;
+      border-top: 1px solid rgba(245, 241, 232, .18);
+      color: #D6DFE8;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .tech-chips {
+      position: absolute;
+      right: 64px;
+      top: 500px;
+      width: 438px;
+    }
+
+    .chip {
+      display: inline-block;
+      margin: 0 6px 8px 0;
+      padding: 7px 11px;
+      border: 1px solid rgba(245, 241, 232, .25);
+      border-radius: 999px;
+      color: #DDE5ED;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: .03em;
+    }
+
+    /* 11 — Get started */
+    .start-layout {
+      position: absolute;
+      left: 132px;
+      right: 64px;
+      top: 222px;
+      bottom: 56px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 22px;
+      margin-top: 22px;
+    }
+
+    .step {
+      padding-top: 16px;
+      border-top: 2px solid var(--ember);
+    }
+
+    .step:nth-child(2) { border-top-color: var(--mint); }
+    .step:nth-child(3) { border-top-color: #D8E0E8; }
+
+    .step .n {
+      color: var(--ember);
+      font-family: var(--serif);
+      font-size: 34px;
+      line-height: 1;
+    }
+
+    .step h3 {
+      margin: 12px 0 8px;
+      font-family: var(--serif);
+      font-size: 27px;
+      font-weight: 400;
+    }
+
+    .step p {
+      margin: 0;
+      max-width: 320px;
+      color: var(--dark-muted);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .demo-facts {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      margin-top: 26px;
+      padding: 20px 24px;
+      border: 1px solid rgba(245, 241, 232, .22);
+      background: rgba(255, 255, 255, .04);
+    }
+
+    .demo-facts .label {
+      color: var(--ember);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .19em;
+      text-transform: uppercase;
+    }
+
+    .demo-facts .numbers {
+      font-family: var(--serif);
+      font-size: 25px;
+      letter-spacing: -.015em;
+    }
+
+    .demo-facts .numbers b { color: var(--mint); font-weight: 400; }
+
+    .command-code {
+      display: grid;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 22px;
+      border-top: 1px solid rgba(245, 241, 232, .2);
+    }
+
+    .command-code p {
+      margin: 0;
+      color: #C9D5E0;
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .command-code p b {
+      color: var(--paper);
+      font-family: var(--sans);
+      font-weight: 750;
+    }
+
+    /* Controls */
+    .controls {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 20;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 22px;
+      height: var(--controls-h);
+      padding: 0 24px;
+      background: #06111E;
+      border-top: 1px solid rgba(245, 241, 232, .14);
+      color: var(--paper);
+    }
+
+    .controls__left,
+    .controls__right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .icon-btn {
+      display: inline-grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      border: 1px solid rgba(245, 241, 232, .28);
+      border-radius: 8px;
+      background: transparent;
+      color: var(--paper);
+      cursor: pointer;
+      transition: background .18s ease, border-color .18s ease, transform .18s ease, opacity .18s ease;
+    }
+
+    .icon-btn:hover:not(:disabled) {
+      background: rgba(245, 241, 232, .1);
+      border-color: rgba(245, 241, 232, .55);
+      transform: translateY(-1px);
+    }
+
+    .icon-btn:active:not(:disabled) { transform: translateY(0); }
+
+    .icon-btn:disabled { opacity: .3; cursor: not-allowed; }
+
+    .icon-btn svg {
+      width: 17px;
+      height: 17px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .icon-btn.text-btn {
+      width: auto;
+      gap: 8px;
+      grid-auto-flow: column;
+      padding: 0 12px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    .icon-btn[aria-pressed="true"] {
+      background: var(--ember);
+      border-color: var(--ember);
+      color: var(--ink);
+    }
+
+    .counter {
+      min-width: 74px;
+      margin-left: 7px;
+      color: #D7E0E9;
+      font-family: var(--mono);
+      font-size: 12px;
+      letter-spacing: .06em;
+    }
+
+    .dots {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      max-width: 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .dots::-webkit-scrollbar { display: none; }
+
+    .dot {
+      position: relative;
+      flex: none;
+      width: 20px;
+      height: 26px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .dot::before {
+      content: "";
+      position: absolute;
+      left: 4px;
+      right: 4px;
+      top: 12px;
+      height: 2px;
+      background: rgba(245, 241, 232, .3);
+      transition: background .2s ease, height .2s ease, top .2s ease;
+    }
+
+    .dot:hover::before { background: rgba(245, 241, 232, .7); }
+
+    .dot[aria-current="true"]::before {
+      top: 10px;
+      height: 6px;
+      background: var(--ember);
+    }
+
+    .shortcut-hint {
+      margin-right: 4px;
+      color: #8497AA;
+      font-size: 10px;
+      letter-spacing: .08em;
+      white-space: nowrap;
+    }
+
+    .shortcut-hint kbd {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: #B8C6D3;
+    }
+
+    .progress {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2px;
+      overflow: hidden;
+      background: rgba(245, 241, 232, .08);
+    }
+
+    .progress span {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, var(--ember), var(--mint));
+      transform: scaleX(0);
+      transform-origin: left center;
+      transition: transform .4s ease;
+    }
+
+    button:focus-visible {
+      outline: 2px solid var(--ember);
+      outline-offset: 3px;
+    }
+
+    /* Notes + toast */
+    .notes-panel {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: var(--controls-h);
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      width: 380px;
+      padding: 26px;
+      border-left: 1px solid var(--hairline);
+      background: var(--paper);
+      box-shadow: -18px 0 50px rgba(0, 0, 0, .28);
+      transform: translateX(102%);
+      transition: transform .32s ease;
+    }
+
+    .notes-open .notes-panel { transform: none; }
+    .notes-open .viewport { right: 380px; }
+
+    .notes-panel header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .notes-panel header span {
+      color: var(--ember-deep);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .2em;
+      text-transform: uppercase;
+    }
+
+    .notes-panel header h2 {
+      margin: 7px 0 0;
+      font-family: var(--serif);
+      font-size: 30px;
+      font-weight: 400;
+      line-height: 1.1;
+    }
+
+    .notes-panel header button {
+      flex: none;
+      width: 30px;
+      height: 30px;
+      border: 1px solid var(--hairline);
+      border-radius: 7px;
+      background: #FFFFFF;
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .notes-body {
+      flex: 1;
+      padding-top: 24px;
+      color: #33465C;
+      font-size: 15px;
+      line-height: 1.7;
+    }
+
+    .notes-body p { margin: 0; }
+
+    .notes-panel footer {
+      padding-top: 16px;
+      border-top: 1px solid var(--hairline);
+      color: var(--slate);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .15em;
+      text-transform: uppercase;
+    }
+
+    .toast {
+      position: fixed;
+      right: 24px;
+      bottom: 92px;
+      z-index: 40;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--paper);
+      color: var(--ink);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, .3);
+      font-size: 12px;
+      font-weight: 650;
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity .2s ease, transform .2s ease;
+    }
+
+    .toast.is-visible { opacity: 1; transform: none; }
+
+    @media (max-width: 760px) {
+      :root { --controls-h: 76px; }
+
+      .viewport { padding: 12px; }
+
+      .controls {
+        gap: 8px;
+        padding: 0 10px;
+      }
+
+      .icon-btn { width: 32px; height: 32px; }
+      .icon-btn.text-btn { width: 32px; padding: 0; grid-auto-flow: row; }
+      .icon-btn.text-btn span { display: none; }
+      .counter { min-width: 58px; margin-left: 0; font-size: 10px; }
+      .shortcut-hint { display: none; }
+      .dot { width: 13px; height: 22px; }
+      .dot::before { left: 3px; right: 3px; }
+
+      .notes-panel {
+        top: auto;
+        bottom: 0;
+        width: 100%;
+        height: 44vh;
+        padding: 20px;
+        border-left: 0;
+        border-top: 1px solid var(--hairline);
+        transform: translateY(102%);
+      }
+
+      .notes-open .viewport { right: 0; bottom: calc(44vh + var(--controls-h)); }
+      .notes-open .notes-panel { transform: none; }
+    }
+
+    @media (max-width: 900px) {
+      :root { --controls-h: 76px; }
+
+      .controls {
+        grid-template-columns: 1fr auto;
+        grid-template-rows: 34px 26px;
+        align-content: center;
+        gap: 2px 10px;
+        padding: 5px 12px;
+      }
+
+      .controls__left { grid-column: 1; grid-row: 1; }
+      .controls__right { grid-column: 2; grid-row: 1; }
+
+      .dots {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        justify-content: center;
+      }
+
+      .dot { width: 16px; height: 20px; }
+      .dot::before { top: 9px; }
+      .dot[aria-current="true"]::before { top: 7px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .slide,
+      .notes-panel,
+      .viewport,
+      .icon-btn,
+      .progress span,
+      .dot::before,
+      .toast { transition: none !important; }
+
+      .reveal,
+      .slide.is-active .reveal {
+        opacity: 1;
+        transform: none;
+        animation: none !important;
+      }
+    }
+
+    @page { size: 1440px 810px; margin: 0; }
+
+    @media print {
+      html, body {
+        width: 1440px;
+        height: auto;
+        overflow: visible;
+        background: #FFFFFF;
+      }
+
+      .controls,
+      .notes-panel,
+      .toast,
+      .icon-defs { display: none !important; }
+
+      .viewport {
+        position: static;
+        inset: auto;
+        padding: 0;
+        overflow: visible;
+      }
+
+      .stage {
+        position: static;
+        left: auto;
+        top: auto;
+        width: 1440px;
+        height: auto;
+        transform: none !important;
+        box-shadow: none;
+      }
+
+      .slide {
+        position: relative;
+        inset: auto;
+        display: block;
+        width: 1440px;
+        height: 810px;
+        opacity: 1 !important;
+        visibility: visible !important;
+        transform: none !important;
+        break-after: page;
+        page-break-after: always;
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+      }
+
+      .slide:last-child { break-after: auto; page-break-after: auto; }
+
+      .reveal,
+      .slide.is-active .reveal {
+        opacity: 1 !important;
+        transform: none !important;
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <svg class="icon-defs" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+    <symbol id="i-notes" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h4"/><path d="M9 12h7"/><path d="M9 16h7"/></symbol>
+    <symbol id="i-fullscreen" viewBox="0 0 24 24"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12"/><path d="M18 6 6 18"/></symbol>
+  </svg>
+
+  <main class="viewport" id="viewport" aria-label="ClassTrack product presentation">
+    <div class="stage" id="stage">
+      <!-- 01 -->
+      <section class="slide slide-dark title-slide is-active" aria-label="Slide 1 of 11: Every class accounted for">
+        <span class="slide-no">01</span>
+        <div class="title-top reveal">
+          <div class="brand-mark"><b>CT</b> ClassTrack</div>
+          <div class="title-meta">ISSA Casablanca · 2026–2027</div>
+        </div>
+        <div class="title-copy">
+          <p class="eyebrow reveal d1">Product walkthrough · 2026</p>
+          <h1 class="reveal d2">Every class<br><em>accounted for.</em></h1>
+          <p class="title-sub reveal d3">ClassTrack · Attendance intelligence for higher education · ISSA Casablanca</p>
+        </div>
+        <div class="title-slab reveal d2" aria-hidden="true"></div>
+        <figure class="frame title-frame reveal d3">
+          <div class="frame__chrome"><span class="frame__dots"><i></i><i></i><i></i></span><span>ClassTrack / Public site</span></div>
+          <div class="frame__media"><img src="assets/landing.png" alt="ClassTrack public landing page"></div>
+          <figcaption class="frame__caption"><b>Landing page</b><span>Product entry point</span></figcaption>
+        </figure>
+        <div class="title-tag reveal d4">Teacher · Administrator · Student · Public</div>
+      </section>
+
+      <!-- 02 -->
+      <section class="slide" aria-label="Slide 2 of 11: The problem" aria-hidden="true">
+        <span class="slide-no">02</span>
+        <header>
+          <p class="eyebrow reveal">01 / The problem</p>
+          <h2 class="reveal d1">Attendance data should not live in nine places.</h2>
+          <p class="lede reveal d2">Faculty need a reliable record, not a scavenger hunt across paper, inboxes and spreadsheets.</p>
+        </header>
+        <div class="problem-grid">
+          <article class="problem-card reveal d2">
+            <span class="num">01 / Capture</span>
+            <h3>Paper registers</h3>
+            <p>Slow to collect. Easy to mislay. Hard to audit later.</p>
+          </article>
+          <article class="problem-card reveal d3">
+            <span class="num">02 / Storage</span>
+            <h3>Scattered spreadsheets</h3>
+            <p>Every class keeps its own version. None can be trusted.</p>
+          </article>
+          <article class="problem-card reveal d4">
+            <span class="num">03 / Action</span>
+            <h3>Late discovery</h3>
+            <p>By the time absence is noticed, the intervention window has passed.</p>
+          </article>
+          <article class="problem-card reveal d5">
+            <span class="num">04 / Trust</span>
+            <h3>No source of truth</h3>
+            <p>Faculty, departments and students see different numbers.</p>
+          </article>
+        </div>
+        <div class="answer-band reveal d6">
+          <span class="label">The answer</span>
+          <p>One calm workspace for attendance, timetables and evidence.</p>
+        </div>
+      </section>
+
+      <!-- 03 -->
+      <section class="slide slide-dark" aria-label="Slide 3 of 11: One workspace, three lenses" aria-hidden="true">
+        <span class="slide-no">03</span>
+        <header>
+          <p class="eyebrow reveal">02 / What ClassTrack is</p>
+          <h2 class="reveal d1">One workspace, three lenses.</h2>
+          <p class="lede reveal d2">Different responsibilities. The same live attendance record.</p>
+        </header>
+        <div class="lens-columns">
+          <article class="lens-col reveal d2">
+            <span class="role-num">Lens 01</span>
+            <h3>Teacher</h3>
+            <p class="role-desc">Run the register, not the paperwork.</p>
+            <ul class="lens-bullets">
+              <li>Live session from the timetable</li>
+              <li>QR and code check-in</li>
+              <li>At-risk view and class reports</li>
+            </ul>
+            <div class="lens-thumb"><img src="assets/teacher-dashboard.png" alt="Teacher dashboard"><span>Dashboard</span></div>
+          </article>
+          <article class="lens-col reveal d3">
+            <span class="role-num">Lens 02</span>
+            <h3>Administrator</h3>
+            <p class="role-desc">See the whole institution clearly.</p>
+            <ul class="lens-bullets">
+              <li>Department and teacher performance</li>
+              <li>Workload and at-risk visibility</li>
+              <li>Teacher and class management</li>
+            </ul>
+            <div class="lens-thumb"><img src="assets/admin-overview.png" alt="Institution overview"><span>Overview</span></div>
+          </article>
+          <article class="lens-col reveal d4">
+            <span class="role-num">Lens 03</span>
+            <h3>Student</h3>
+            <p class="role-desc">Know where you stand, session by session.</p>
+            <ul class="lens-bullets">
+              <li>Personal rate and module progress</li>
+              <li>Upcoming sessions</li>
+              <li>Scan or enter a session code</li>
+            </ul>
+            <div class="lens-thumb"><img src="assets/student-dashboard.png" alt="Student attendance record"><span>My record</span></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- 04 -->
+      <section class="slide" aria-label="Slide 4 of 11: Teacher workspace" aria-hidden="true">
+        <span class="slide-no">04</span>
+        <header>
+          <p class="eyebrow reveal">03 / Teacher workspace</p>
+          <h2 class="reveal d1">The day starts already in context.</h2>
+          <p class="lede reveal d2">The dashboard opens on the live session, the trend and the students who need attention.</p>
+        </header>
+        <div class="workspace-layout">
+          <div class="reveal d3">
+            <div class="metric-stack">
+              <div class="metric-row"><span class="k">Now</span><span class="v"><em>Live session</em> in progress</span></div>
+              <div class="metric-row"><span class="k">30 days</span><span class="v">95% attendance</span></div>
+              <div class="metric-row"><span class="k">Watchlist</span><span class="v">4 students below threshold</span></div>
+              <div class="metric-row"><span class="k">Next</span><span class="v">Upcoming sessions &amp; activity</span></div>
+            </div>
+          </div>
+          <figure class="frame reveal d4">
+            <div class="frame__chrome"><span class="frame__dots"><i></i><i></i><i></i></span><span>Teacher / Dashboard</span></div>
+            <div class="frame__media"><img src="assets/teacher-dashboard.png" alt="Teacher dashboard showing live session, attendance statistics and at-risk students"></div>
+            <figcaption class="frame__caption"><b>Teacher dashboard</b><span>Live context</span></figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- 05 -->
+      <section class="slide slide-dark" aria-label="Slide 5 of 11: Attendance in seconds" aria-hidden="true">
+        <span class="slide-no">05</span>
+        <header>
+          <p class="eyebrow reveal">04 / Live attendance</p>
+          <h2 class="reveal d1">Attendance in seconds.</h2>
+        </header>
+        <div class="attendance-layout">
+          <div class="status-rail reveal d2">
+            <h3>Four states.<br>One register.</h3>
+            <ul class="status-list">
+              <li class="present">Present</li>
+              <li class="absent">Absent</li>
+              <li class="late">Late</li>
+              <li class="excused">Excused</li>
+            </ul>
+            <p class="status-note"><b>Notes live beside each mark.</b> A live counter and session timer stay visible while the roster moves.</p>
+          </div>
+          <figure class="frame reveal d3">
+            <div class="frame__chrome"><span class="frame__dots"><i></i><i></i><i></i></span><span>Teacher / Attendance</span></div>
+            <div class="frame__media"><img src="assets/attendance-session.png" alt="Live attendance register with status controls and student roster"></div>
+            <figcaption class="frame__caption"><b>Live register</b><span>Status controls + roster</span></figcaption>
+          </figure>
+          <div class="reveal d4" style="display:flex; flex-direction:column; min-width:0;">
+            <figure class="frame" style="flex:1; min-height:0;">
+              <div class="frame__chrome"><span class="frame__dots"><i></i><i></i><i></i></span><span>Teacher / Check-in</span></div>
+              <div class="frame__media"><img src="assets/teacher-qr.png" alt="Live rotating QR check-in panel with session code"></div>
+              <figcaption class="frame__caption"><b>Check-in panel</b><span>Rotating QR · code</span></figcaption>
+            </figure>
+            <p class="qr-note">8-character codes expire and are scoped to the active session.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 06 -->
+      <section class="slide" aria-label="Slide 6 of 11: Timetable without the typing" aria-hidden="true">
+        <span class="slide-no">06</span>
+        <header>
+          <p class="eyebrow reveal">05 / Timetable</p>
+          <h2 class="reveal d1">Timetable without the typing.</h2>
+          <p class="lede reveal d2">Import a weekly grid from a photo or prompt — then review it before it becomes data.</p>
+        </header>
+        <div class="timetable-layout">
+          <div class="reveal d3" style="display:flex; flex-direction:column; min-height:0;">
+            <div class="import-list">
+              <article class="import-item">
+                <span class="n">01</span>
+                <div><h3>Photo / image</h3><p>AI extraction builds an editable preview of sessions, rooms and modules.</p></div>
+              </article>
+              <article class="import-item">
+                <span class="n">02</span>
+                <div><h3>Prompt / paste</h3><p>Describe the timetable in text when an image is not available.</p></div>
+              </article>
+              <article class="import-item">
+                <span class="n">03</span>
+                <div><h3>Manual entry</h3><p>Add or adjust sessions directly without leaving the grid.</p></div>
+              </article>
+            </div>
+            <div class="confirm-note">
+              <strong>Nothing saves until someone confirms.</strong>
+              <span>Weekly recurrence · room and module validation</span>
+            </div>
+          </div>
+          <figure class="frame reveal d4">
+            <div class="frame__chrome"><span class="frame__dots"><i></i><i></i><i></i></span><span>Teacher / Timetable</span></div>
+            <div class="frame__media"><img src="assets/teacher-timetable.png" alt="Teacher weekly timetable grid"></div>
+            <figcaption class="frame__caption"><b>Weekly timetable</b><span>Editable grid</span></figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- 07 -->
+      <section class="slide" aria-label="Slide 7 of 11: Evidence, not spreadsheets" aria-hidden="true">
+        <span class="slide-no">07</span>
+        <header>
+          <p class="eyebrow reveal">06 / Evidence</p>
+          <h2 class="reveal d1">Evidence, not spreadsheets.</h2>
+          <p class="lede reveal d2">Rates, breakdowns and tables stay connected to the underlying sessions.</p>
+        </header>
+        <div class="reports-layout">
+          <div class="reveal d3">
+            <ul class="report-features">
+              <li>Attendance and lateness rates</li>
+              <li>Absence / lateness breakdown</li>
+              <li>Class, module and student tables</li>
+              <li>Date and class filters</li>
+              <li>PDF + Excel export</li>
+            </ul>
+            <p class="report-quote">Reports that hold up to academic council scrutiny.</p>
+          </div>
+          <div class="reports-visual reveal d4">
+            <figure class="frame" style="height:100%;">
+              <div class="frame__chrome"><span class="frame__dots"><i></i><i></i><i></i></span><span>Teacher / Reports</span></div>
+              <div class="frame__media"><img src="assets/teacher-reports.png" alt="Teacher reports with charts and export controls"></div>
+              <figcaption class="frame__caption"><b>Teacher reports</b><span>Rates + exports</span></figcaption>
+            </figure>
+            <figure class="thumb admin-report-thumb">
+              <img src="assets/admin-reports.png" alt="Institution-wide reports thumbnail">
+              <figcaption>Institution reports</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <!-- 08 -->
+      <section class="slide" aria-label="Slide 8 of 11: Institution-wide command view" aria-hidden="true">
+        <span class="slide-no">08</span>
+        <header>
+          <p class="eyebrow reveal">07 / Institution view</p>
+          <h2 class="reveal d1">Institution-wide command view.</h2>
+          <p class="lede reveal d2">One overview for attendance rate, people, workload and the students who need follow-up.</p>
+        </header>
+        <div class="command-layout">
+          <figure class="frame reveal d3">
+            <div class="frame__chrome"><span class="frame__dots"><i></i><i></i><i></i></span><span>Admin / Overview</span></div>
+            <div class="frame__media"><img src="assets/admin-overview.png" alt="Institution overview with attendance and department data"></div>
+            <figcaption class="frame__caption"><b>Admin overview</b><span>Institution pulse</span></figcaption>
+          </figure>
+          <div class="reveal d4" style="display:flex; flex-direction:column; min-height:0;">
+            <div class="command-stats">
+              <div class="stat-card"><span class="big">Live</span><span class="label">Attendance rate</span></div>
+              <div class="stat-card"><span class="big">162</span><span class="label">Students</span></div>
+              <div class="stat-card"><span class="big">4</span><span class="label">Teachers</span></div>
+              <div class="stat-card"><span class="big">6</span><span class="label">Classes</span></div>
+            </div>
+            <ul class="command-lines">
+              <li><span>01</span>Department performance</li>
+              <li><span>02</span>Teacher workload</li>
+              <li><span>03</span>At-risk students</li>
+            </ul>
+            <figure class="thumb admin-teachers-thumb">
+              <img src="assets/admin-teachers.png" alt="Teacher management directory">
+              <figcaption>Teacher management</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <!-- 09 -->
+      <section class="slide" aria-label="Slide 9 of 11: The student lens and public check-in" aria-hidden="true">
+        <span class="slide-no">09</span>
+        <header>
+          <p class="eyebrow reveal">08 / Student + public</p>
+          <h2 class="reveal d1">The student lens, plus a public door.</h2>
+        </header>
+        <div class="student-layout">
+          <div class="student-copy reveal d2">
+            <h3>A personal record, not a guess.</h3>
+            <ul class="student-points">
+              <li><b>01</b> Personal rate and module progress</li>
+              <li><b>02</b> Upcoming sessions</li>
+              <li><b>03</b> Scan or type the 8-character code</li>
+              <li><b>04</b> Codes expire · one session only</li>
+            </ul>
+            <div class="public-callout">At <code>/check-in</code>, no sign-in is needed. The same short-lived code powers the public page.</div>
+          </div>
+          <figure class="frame reveal d3">
+            <div class="frame__chrome"><span class="frame__dots"><i></i><i></i><i></i></span><span>Student / Dashboard</span></div>
+            <div class="frame__media"><img src="assets/student-dashboard.png" alt="Student attendance record with personal rate and module progress"></div>
+            <figcaption class="frame__caption"><b>Student dashboard</b><span>Personal record</span></figcaption>
+          </figure>
+          <div class="student-side reveal d4">
+            <figure class="frame">
+              <div class="frame__chrome"><span class="frame__dots"><i></i><i></i><i></i></span><span>Student / Check-in</span></div>
+              <div class="frame__media"><img src="assets/student-checkin.png" alt="Student QR and code check-in screen"></div>
+              <figcaption class="frame__caption"><b>Student check-in</b><span>Scan or type code</span></figcaption>
+            </figure>
+            <figure class="frame">
+              <div class="frame__chrome"><span class="frame__dots"><i></i><i></i><i></i></span><span>Public / Check-in</span></div>
+              <div class="frame__media"><img src="assets/public-checkin.png" alt="Public no-sign-in check-in page"></div>
+              <figcaption class="frame__caption"><b>Public check-in</b><span>/check-in · no sign-in</span></figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <!-- 10 -->
+      <section class="slide slide-dark" aria-label="Slide 10 of 11: Built to be trusted" aria-hidden="true">
+        <span class="slide-no">10</span>
+        <header>
+          <p class="eyebrow reveal">09 / Trusted by design</p>
+          <h2 class="reveal d1">Built to be trusted.</h2>
+          <p class="lede reveal d2">Every view is scoped to a role; every public action is backed by a short-lived token and an audit trail.</p>
+        </header>
+        <div class="flow reveal d3">
+          <div class="flow-track" aria-hidden="true"></div>
+          <div class="flow-nodes">
+            <article class="flow-node"><span class="stage-no">01 / UI</span><h3>React 19 + Vite 8</h3><p>Role-aware interface across teacher, admin and student workspaces.</p></article>
+            <article class="flow-node"><span class="stage-no">02 / Identity</span><h3>Clerk</h3><p>Authentication and session identity for signed-in roles.</p></article>
+            <article class="flow-node"><span class="stage-no">03 / Data</span><h3>Supabase Postgres</h3><p>RLS policies, RPCs and views keep each record in scope.</p></article>
+            <article class="flow-node"><span class="stage-no">04 / Integrity</span><h3>Tokens + activity</h3><p>Attendance tokens expire; audit activity records what changed.</p></article>
+            <article class="flow-node"><span class="stage-no">05 / Output</span><h3>PDF + Excel</h3><p>Exports carry the evidence out of the app and into review.</p></article>
+          </div>
+        </div>
+        <div class="security reveal d4">
+          <h3>Access, by design</h3>
+          <ul class="security-list">
+            <li>Role-gated navigation</li>
+            <li>Teachers see only their own classes</li>
+            <li>Students see only their own record</li>
+            <li>Admins see the whole institution</li>
+            <li>Public RPCs validate expiring tokens</li>
+            <li>Audit activity on attendance changes</li>
+          </ul>
+        </div>
+        <div class="tech-chips reveal d5">
+          <h3>Tooling in the stack</h3>
+          <span class="chip">qrcode / jsQR</span>
+          <span class="chip">jspdf / xlsx</span>
+          <span class="chip">date-fns</span>
+          <span class="chip">custom SVG charts</span>
+        </div>
+      </section>
+
+      <!-- 11 -->
+      <section class="slide slide-dark" aria-label="Slide 11 of 11: Get started" aria-hidden="true">
+        <span class="slide-no">11</span>
+        <header>
+          <p class="eyebrow reveal">10 / Get started</p>
+          <h2 class="reveal d1">From zero to first session.</h2>
+        </header>
+        <div class="start-layout">
+          <div class="steps">
+            <article class="step reveal d2"><span class="n">01</span><h3>Import classes</h3><p>Bring in the institution's classes and modules, then confirm what the system found.</p></article>
+            <article class="step reveal d3"><span class="n">02</span><h3>Publish timetable</h3><p>Check the weekly grid, rooms and recurrence before sessions go live.</p></article>
+            <article class="step reveal d4"><span class="n">03</span><h3>Take attendance</h3><p>Open the live session, share the QR or code, and mark the register.</p></article>
+          </div>
+          <div class="demo-facts reveal d5">
+            <span class="label">ISSA Casablanca demo dataset</span>
+            <span class="numbers"><b>6</b> classes · <b>26</b> modules · <b>162</b> students</span>
+            <span class="label">Live spotlight session</span>
+          </div>
+          <div class="command-code reveal d6">
+            <p><b>Run it locally:</b> <code>VITE_DEMO_AUTH=true npm run dev</code></p>
+            <p><b>Revisit this deck:</b> <code>open presentation/index.html</code></p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="controls" aria-label="Presentation controls">
+    <div class="controls__left">
+      <button class="icon-btn" id="prevBtn" type="button" aria-label="Previous slide" title="Previous slide" disabled><svg aria-hidden="true"><use href="#i-arrow-left"/></svg></button>
+      <button class="icon-btn" id="nextBtn" type="button" aria-label="Next slide" title="Next slide"><svg aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
+      <span class="counter" id="counter" aria-live="polite">01 / 11</span>
+    </div>
+    <div class="dots" id="dots" role="group" aria-label="Choose a slide"></div>
+    <div class="controls__right">
+      <span class="shortcut-hint"><kbd>← →</kbd> navigate · <kbd>N</kbd> notes · <kbd>F</kbd> fullscreen</span>
+      <button class="icon-btn text-btn" id="notesBtn" type="button" aria-label="Toggle speaker notes" aria-pressed="false" title="Speaker notes (N)"><svg aria-hidden="true"><use href="#i-notes"/></svg><span>Notes</span></button>
+      <button class="icon-btn" id="fullscreenBtn" type="button" aria-label="Toggle fullscreen" title="Fullscreen (F)"><svg aria-hidden="true"><use href="#i-fullscreen"/></svg></button>
+    </div>
+    <div class="progress" aria-hidden="true"><span id="progressBar"></span></div>
+  </footer>
+
+  <aside class="notes-panel" id="notesPanel" aria-hidden="true" aria-label="Speaker notes">
+    <header>
+      <div><span>Speaker notes</span><h2 id="notesTitle">Every class accounted for.</h2></div>
+      <button type="button" id="closeNotes" aria-label="Close speaker notes" title="Close notes"><svg width="17" height="17" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </header>
+    <div class="notes-body" aria-live="polite"><p id="notesBody">Open with the reveal: one platform, one record, three ways into it. Establish ISSA Casablanca as the proof point, then move into the problem.</p></div>
+    <footer>Press N or Esc to hide</footer>
+  </aside>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var BASE_W = 1440;
+      var BASE_H = 810;
+      var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+      var stage = document.getElementById('stage');
+      var viewport = document.getElementById('viewport');
+      var dots = document.getElementById('dots');
+      var prevBtn = document.getElementById('prevBtn');
+      var nextBtn = document.getElementById('nextBtn');
+      var counter = document.getElementById('counter');
+      var progressBar = document.getElementById('progressBar');
+      var notesBtn = document.getElementById('notesBtn');
+      var notesPanel = document.getElementById('notesPanel');
+      var notesTitle = document.getElementById('notesTitle');
+      var notesBody = document.getElementById('notesBody');
+      var closeNotes = document.getElementById('closeNotes');
+      var fullscreenBtn = document.getElementById('fullscreenBtn');
+      var toast = document.getElementById('toast');
+      var current = 0;
+      var toastTimer = null;
+
+      var notes = [
+        { title: 'Every class accounted for.', text: 'Open with the reveal: one platform, one record, three ways into it. Establish ISSA Casablanca as the proof point, then move into the problem.' },
+        { title: 'The problem', text: 'Name the four failure modes plainly: paper, spreadsheets, late discovery and no shared truth. The answer band is the pivot into the product.' },
+        { title: 'One workspace, three lenses', text: 'This is the core positioning. Do not describe three separate tools — describe three scoped views over the same attendance data.' },
+        { title: 'Teacher workspace', text: 'Lead with context: the live session is already detected. Then cite the 30-day rate, the four below-threshold students, and what comes next.' },
+        { title: 'Attendance in seconds', text: 'Show the register first, then the QR panel. Emphasise four statuses, notes beside the mark, the live counter, and an expiring eight-character code.' },
+        { title: 'Timetable without the typing', text: 'Three import paths, one safety rule: nothing is saved until a person confirms. Mention weekly recurrence and room/module validation.' },
+        { title: 'Evidence, not spreadsheets', text: 'Reports are the audit surface. Point to rates, breakdowns, class/module/student tables, filters and PDF/Excel export.' },
+        { title: 'Institution-wide command view', text: 'Move from one class to the whole institution: attendance rate, people counts, department performance, workload and at-risk students. The teacher thumbnail signals management.' },
+        { title: 'Student lens + public check-in', text: 'Students see their own record and upcoming sessions. Check-in works by scan or typed code; /check-in needs no sign-in and codes are short-lived and session-scoped.' },
+        { title: 'Built to be trusted', text: 'Walk the diagram left to right, then stop on scoping: role-gated navigation, RLS, expiring public tokens and audit activity.' },
+        { title: 'From zero to first session', text: 'Close with the three-step path and the demo dataset. Leave the local run command visible so the audience can try it immediately.' }
+      ];
+
+      function fitDeck() {
+        var styles = window.getComputedStyle(viewport);
+        var padX = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
+        var padY = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom);
+        var availW = Math.max(320, viewport.clientWidth - padX);
+        var availH = Math.max(180, viewport.clientHeight - padY);
+        var scale = Math.min(availW / BASE_W, availH / BASE_H, 1.35);
+        stage.style.setProperty('--deck-scale', Math.max(0.08, scale).toFixed(4));
+      }
+
+      function pad2(n) { return String(n).padStart(2, '0'); }
+
+      function showToast(message) {
+        toast.textContent = message;
+        toast.classList.add('is-visible');
+        if (toastTimer) window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(function () { toast.classList.remove('is-visible'); }, 2200);
+      }
+
+      function setNotes(open) {
+        document.body.classList.toggle('notes-open', open);
+        notesPanel.setAttribute('aria-hidden', String(!open));
+        notesBtn.setAttribute('aria-pressed', String(open));
+        window.requestAnimationFrame(fitDeck);
+      }
+
+      function goTo(index) {
+        current = Math.max(0, Math.min(slides.length - 1, index));
+
+        slides.forEach(function (slide, i) {
+          var active = i === current;
+          slide.classList.toggle('is-active', active);
+          slide.setAttribute('aria-hidden', String(!active));
+        });
+
+        Array.prototype.forEach.call(dots.children, function (dot, i) {
+          if (i === current) dot.setAttribute('aria-current', 'true');
+          else dot.removeAttribute('aria-current');
+        });
+
+        counter.textContent = pad2(current + 1) + ' / ' + pad2(slides.length);
+        progressBar.style.transform = 'scaleX(' + ((current + 1) / slides.length) + ')';
+        prevBtn.disabled = current === 0;
+        nextBtn.disabled = current === slides.length - 1;
+        notesTitle.textContent = notes[current].title;
+        notesBody.textContent = notes[current].text;
+      }
+
+      function toggleFullscreen() {
+        var doc = document;
+        var el = doc.documentElement;
+        var isFull = doc.fullscreenElement || doc.webkitFullscreenElement || doc.mozFullScreenElement;
+
+        if (isFull) {
+          var exit = doc.exitFullscreen || doc.webkitExitFullscreen || doc.mozCancelFullScreen;
+          if (exit) {
+            try { Promise.resolve(exit.call(doc)).catch(function () { showToast('Could not leave fullscreen.'); }); }
+            catch (err) { showToast('Could not leave fullscreen.'); }
+          }
+          return;
+        }
+
+        var request = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen;
+        if (!request) {
+          showToast('Fullscreen is not supported in this browser.');
+          return;
+        }
+
+        try { Promise.resolve(request.call(el)).catch(function () { showToast('Fullscreen was blocked by this browser.'); }); }
+        catch (err) { showToast('Fullscreen was blocked by this browser.'); }
+      }
+
+      slides.forEach(function (slide, i) {
+        var dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'dot';
+        dot.setAttribute('aria-label', 'Go to slide ' + (i + 1) + ': ' + notes[i].title);
+        dot.addEventListener('click', function () { goTo(i); });
+        dots.appendChild(dot);
+      });
+
+      prevBtn.addEventListener('click', function () { goTo(current - 1); });
+      nextBtn.addEventListener('click', function () { goTo(current + 1); });
+      notesBtn.addEventListener('click', function () { setNotes(!document.body.classList.contains('notes-open')); });
+      closeNotes.addEventListener('click', function () { setNotes(false); });
+      fullscreenBtn.addEventListener('click', toggleFullscreen);
+
+      document.addEventListener('keydown', function (event) {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        var key = event.key;
+        var onButton = event.target && event.target.tagName === 'BUTTON';
+
+        if (onButton && (key === ' ' || key === 'Spacebar')) return;
+
+        if (key === 'ArrowRight' || key === 'ArrowDown' || key === 'PageDown' || key === ' ' || key === 'Spacebar') {
+          event.preventDefault();
+          goTo(current + 1);
+        } else if (key === 'ArrowLeft' || key === 'ArrowUp' || key === 'PageUp') {
+          event.preventDefault();
+          goTo(current - 1);
+        } else if (key === 'Home') {
+          event.preventDefault();
+          goTo(0);
+        } else if (key === 'End') {
+          event.preventDefault();
+          goTo(slides.length - 1);
+        } else if (key === 'n' || key === 'N') {
+          event.preventDefault();
+          setNotes(!document.body.classList.contains('notes-open'));
+        } else if (key === 'f' || key === 'F') {
+          event.preventDefault();
+          toggleFullscreen();
+        } else if (key === 'Escape' && document.body.classList.contains('notes-open')) {
+          setNotes(false);
+        }
+      });
+
+      document.addEventListener('fullscreenchange', syncFullscreenButton);
+      document.addEventListener('webkitfullscreenchange', syncFullscreenButton);
+      document.addEventListener('mozfullscreenchange', syncFullscreenButton);
+
+      function syncFullscreenButton() {
+        var isFull = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement;
+        fullscreenBtn.setAttribute('aria-label', isFull ? 'Exit fullscreen' : 'Toggle fullscreen');
+        fullscreenBtn.title = isFull ? 'Exit fullscreen (F)' : 'Fullscreen (F)';
+        window.requestAnimationFrame(fitDeck);
+      }
+
+      var touchStartX = null;
+      var touchStartY = null;
+      viewport.addEventListener('touchstart', function (event) {
+        if (!event.touches || event.touches.length !== 1) return;
+        touchStartX = event.touches[0].clientX;
+        touchStartY = event.touches[0].clientY;
+      }, { passive: true });
+      viewport.addEventListener('touchend', function (event) {
+        if (touchStartX === null || !event.changedTouches || !event.changedTouches.length) return;
+        var dx = event.changedTouches[0].clientX - touchStartX;
+        var dy = event.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.4) goTo(current + (dx < 0 ? 1 : -1));
+        touchStartX = null;
+        touchStartY = null;
+      }, { passive: true });
+
+      window.addEventListener('resize', fitDeck);
+      window.addEventListener('beforeprint', fitDeck);
+      window.addEventListener('afterprint', fitDeck);
+
+      if (window.ResizeObserver) {
+        new ResizeObserver(fitDeck).observe(viewport);
+      }
+
+      goTo(0);
+      fitDeck();
+    })();
+  </script>
+</body>
+</html>
