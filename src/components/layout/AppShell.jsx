@@ -342,7 +342,7 @@ export function AppShell() {
           <div className="demo-bar" role="status">
             <CloudOff size={14} />
             <span className="grow">
-              <strong>Local demo workspace.</strong> Data is stored in this browser. Apply the Supabase schema to enable multi-device persistence.
+              <strong>Local demo workspace.</strong> {auth.notice ?? 'Data is stored in this browser. Apply the Supabase schema to enable multi-device persistence.'}
             </span>
             <Link to={`/${role}/settings`} className="demo-bar-link">Setup</Link>
             <button type="button" className="icon-btn" style={{ width: 24, height: 24 }} onClick={() => setDemoDismissed(true)} aria-label="Dismiss demo notice">

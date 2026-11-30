@@ -74,7 +74,7 @@ Or create `.env.local`:
 VITE_DEMO_AUTH=true
 ```
 
-In demo mode Clerk is bypassed and all data lives in `localStorage` under `classtrack.demo.v2`. The first screen lets you choose Teacher, Administrator or Student. A deterministic ISSA Casablanca dataset is generated relative to the current week, including a live session so the teacher dashboard always has something to start.
+In demo mode Clerk is bypassed and all data lives in `localStorage` under `classtrack.demo.v3`. The first screen lets you choose Teacher, Administrator or Student. A deterministic ISSA Casablanca dataset is generated relative to the current week, including a live session so the teacher dashboard always has something to start.
 
 > Demo mode is clearly labelled in the app header. Reset it from **Settings → Demo workspace**.
 
@@ -137,7 +137,18 @@ If you use a Clerk test instance, use Clerk's test email/code flow or create a u
 | `VITE_GEMINI_API_KEY` | No | Gemini API key used for client-side timetable image extraction |
 | `VITE_GEMINI_BASE_URL` | No | Gemini generateContent URL (model + endpoint) |
 
-When Supabase is configured but the schema is missing, the app automatically falls back to a clearly labelled local demo workspace instead of crashing.
+When Supabase is configured but the schema is missing, the app automatically falls back to a clearly labelled local demo workspace instead of crashing. The demo banner now shows the exact Supabase error so you can tell whether the schema is missing or the project is unreachable.
+
+### Troubleshooting: “Local demo” badge and students not saving
+
+If the badge says **Local demo**, the app is not writing to Supabase. Check, in order:
+
+1. The SQL migration and seed ran without errors in the Supabase SQL Editor.
+2. `VITE_DEMO_AUTH` is not set to `true` in `.env` or the shell.
+3. Clerk → Supabase integration is active (Authentication → Providers → Clerk).
+4. Reload the app and check the demo banner text — it now includes the Supabase error, e.g. `schema is missing` or `permission denied`.
+
+Only after the badge disappears should you add students; they will then appear in the `students` table.
 
 ---
 

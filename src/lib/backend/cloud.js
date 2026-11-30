@@ -184,10 +184,16 @@ export function createCloudBackend(client) {
     },
 
     async createStudent(payload) {
+      if (!profileCache?.institution_id) {
+        throw new Error('Your Supabase profile is not loaded. Reload the page and sign in again before adding students.')
+      }
+      if (!payload.class_id) {
+        throw new Error('Choose a class before adding a student.')
+      }
       const { data, error } = await client
         .from('students')
         .insert({
-          institution_id: profileCache?.institution_id,
+          institution_id: profileCache.institution_id,
           class_id: payload.class_id,
           full_name: payload.full_name.trim(),
           email: payload.email.trim().toLowerCase(),

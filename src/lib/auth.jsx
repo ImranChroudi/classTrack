@@ -134,7 +134,10 @@ export function AuthProvider({ children }) {
           const { error } = await supabase.rpc('app_health')
           if (!error) {
             mode = 'cloud'
-          } else if (!isSchemaMissing(error)) {
+          } else if (isSchemaMissing(error)) {
+            notice =
+              'Supabase is connected but the ClassTrack schema is missing. Run supabase/migrations/0001_classtrack_v2.sql in the Supabase SQL Editor, then reload. Using local demo for now.'
+          } else {
             notice = `Supabase is unreachable (${error.message}). Showing a local demo workspace instead.`
           }
         } catch (error) {
