@@ -125,6 +125,7 @@ export function TimetableImport({ open, onClose, classes = [], defaultClassId, o
     setFallback(false)
     if (!aiConfigured) {
       setFallback(true)
+      applyRows(sampleExtraction(), { demo: true })
       return
     }
     const requestId = requestRef.current + 1
