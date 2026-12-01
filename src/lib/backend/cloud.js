@@ -38,6 +38,24 @@ export function createCloudBackend(client) {
     return (data ?? []).map((row) => row.id)
   }
 
+  // A session cannot overlap an existing one for the same teacher or the same
+  // class. Cancelled sessions are ignored.
+  const findSessionConflict = async ({ startsAt, endsAt, classId, teacherId, excludeId }) => {
+    let query = client
+      .from('sessions')
+      .select('id, starts_at, ends_at')
+      .neq('status', 'cancelled')
+      .lt('starts_at', endsAt)
+      .gt('ends_at', startsAt)
+    query = teacherId
+      ? query.or(`teacher_id.eq.${teacherId},class_id.eq.${classId}`)
+      : query.eq('class_id', classId)
+    if (excludeId) query = query.neq('id', excludeId)
+    const { data, error } = await query.limit(1)
+    if (error) throw toError(error)
+    return data?.[0] ?? null
+  }
+
   const backend = {
     mode: 'cloud',
 
@@ -305,22 +323,38 @@ export function createCloudBackend(client) {
       const repeat = Math.max(1, Math.min(16, Number(payload.repeatWeeks) || 1))
       const baseStart = new Date(payload.starts_at)
       const baseEnd = new Date(payload.ends_at)
+      const teacherId = payload.teacher_id ?? profileCache?.id
       for (let index = 0; index < repeat; index += 1) {
         const start = new Date(baseStart)
         start.setDate(start.getDate() + index * 7)
         const end = new Date(baseEnd)
         end.setDate(end.getDate() + index * 7)
+        const conflict = await findSessionConflict({
+          startsAt: start.toISOString(),
+          endsAt: end.toISOString(),
+          classId: payload.class_id,
+          teacherId,
+        })
+        if (conflict) {
+          if (index === 0) {
+            throw new Error('This time slot conflicts with another session. Choose a different time.')
+          }
+          continue
+        }
         rows.push({
           institution_id: profileCache?.institution_id,
           class_id: payload.class_id,
           module_id: payload.module_id,
-          teacher_id: payload.teacher_id ?? profileCache?.id,
+          teacher_id: teacherId,
           starts_at: start.toISOString(),
           ends_at: end.toISOString(),
           room: clean(payload.room),
           notes: clean(payload.notes),
           status: 'scheduled',
         })
+      }
+      if (!rows.length) {
+        throw new Error('Every selected week conflicts with an existing session. Choose a different time.')
       }
       const { data, error } = await client.from('sessions').insert(rows).select('*')
       if (error) throw toError(error)
@@ -338,6 +372,20 @@ export function createCloudBackend(client) {
     },
 
     async rescheduleSession(sessionId, payload) {
+      const { data: session, error: sessionError } = await client
+        .from('sessions')
+        .select('id, class_id, teacher_id')
+        .eq('id', sessionId)
+        .single()
+      if (sessionError) throw toError(sessionError)
+      const conflict = await findSessionConflict({
+        startsAt: payload.starts_at,
+        endsAt: payload.ends_at,
+        classId: session.class_id,
+        teacherId: session.teacher_id,
+        excludeId: sessionId,
+      })
+      if (conflict) throw new Error('The new time conflicts with another session. Choose a different time.')
       return rpc('reschedule_session', {
         p_session_id: sessionId,
         p_starts_at: payload.starts_at,
@@ -348,6 +396,20 @@ export function createCloudBackend(client) {
     },
 
     async postponeSession(sessionId, payload) {
+      const { data: session, error: sessionError } = await client
+        .from('sessions')
+        .select('id, class_id, teacher_id')
+        .eq('id', sessionId)
+        .single()
+      if (sessionError) throw toError(sessionError)
+      const conflict = await findSessionConflict({
+        startsAt: payload.starts_at,
+        endsAt: payload.ends_at,
+        classId: session.class_id,
+        teacherId: session.teacher_id,
+        excludeId: sessionId,
+      })
+      if (conflict) throw new Error('The new time conflicts with another session. Choose a different time.')
       return rpc('postpone_session', {
         p_session_id: sessionId,
         p_starts_at: payload.starts_at,

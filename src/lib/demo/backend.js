@@ -1262,6 +1262,15 @@ export function createDemoBackend() {
       await delay(180)
       const profile = requireTeacher()
       const session = guardSession(sessionId, profile)
+      const conflict = state.sessions.find(
+        (item) =>
+          item.id !== sessionId &&
+          item.status !== 'cancelled' &&
+          (item.teacher_id === session.teacher_id || item.class_id === session.class_id) &&
+          new Date(item.starts_at) < new Date(ends_at) &&
+          new Date(item.ends_at) > new Date(starts_at),
+      )
+      if (conflict) fail('The new time conflicts with another session.', 'conflict')
       session.original_starts_at = session.original_starts_at ?? session.starts_at
       session.starts_at = new Date(starts_at).toISOString()
       session.ends_at = new Date(ends_at).toISOString()

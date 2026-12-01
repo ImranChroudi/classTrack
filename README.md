@@ -96,6 +96,7 @@ Then:
    - [`0003_teacher_dashboard_fix.sql`](./supabase/migrations/0003_teacher_dashboard_fix.sql)
    - [`0004_enable_rls.sql`](./supabase/migrations/0004_enable_rls.sql)
    - [`0005_reports_attended_sessions.sql`](./supabase/migrations/0005_reports_attended_sessions.sql)
+   - [`0006_session_conflicts.sql`](./supabase/migrations/0006_session_conflicts.sql)
 3. Apply [`supabase/seed.sql`](./supabase/seed.sql) in the same editor.
 4. Activate the Clerk → Supabase native integration (below).
 5. `npm run dev` and sign in.
