@@ -1,8 +1,27 @@
 import { createClient } from '@supabase/supabase-js'
 
 export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL ?? ''
-export const SUPABASE_KEY =
-  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? import.meta.env.VITE_SUPABASE_ANON_KEY ?? ''
+
+const rawKey =
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY || ''
+
+// A secret/service-role key bypasses row-level security. Never let one reach
+// the browser, even if it was pasted into a VITE_ variable by mistake.
+function looksLikeSecretKey(key) {
+  if (!key) return false
+  if (key.startsWith('sb_secret_')) return true
+  if (key.startsWith('eyJ')) {
+    try {
+      const payload = JSON.parse(atob(key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+      return payload.role === 'service_role'
+    } catch {
+      return false
+    }
+  }
+  return false
+}
+
+export const SUPABASE_KEY = looksLikeSecretKey(rawKey) ? '' : rawKey
 
 export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_KEY)
 

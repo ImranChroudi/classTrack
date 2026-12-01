@@ -94,6 +94,7 @@ Then:
 2. If you already applied `0001` earlier, apply the remaining patches in order instead of resetting the schema:
    - [`0002_self_service_teacher.sql`](./supabase/migrations/0002_self_service_teacher.sql)
    - [`0003_teacher_dashboard_fix.sql`](./supabase/migrations/0003_teacher_dashboard_fix.sql)
+   - [`0004_enable_rls.sql`](./supabase/migrations/0004_enable_rls.sql)
 3. Apply [`supabase/seed.sql`](./supabase/seed.sql) in the same editor.
 4. Activate the Clerk → Supabase native integration (below).
 5. `npm run dev` and sign in.
@@ -168,6 +169,20 @@ The role is applied by `public.sync_profile` in Postgres, not by the browser. If
    ```
 
 The onboarding screen now shows an explicit error instead of silently opening the student workspace when the database function is out of date.
+
+### Troubleshooting: teachers see other teachers' students
+
+Row-level security is what limits a teacher to their own classes and rosters. If a teacher can see every student, RLS is not active in the Supabase project.
+
+1. Run [`supabase/migrations/0004_enable_rls.sql`](./supabase/migrations/0004_enable_rls.sql) in the SQL Editor.
+2. Confirm anonymous access is blocked. This should return `[]` (or an error), never a list of students:
+   ```bash
+   curl "$VITE_SUPABASE_URL/rest/v1/students?select=id&limit=1" \
+     -H "apikey: $VITE_SUPABASE_PUBLISHABLE_KEY"
+   ```
+3. Make sure the browser key is the **publishable** key or a legacy **anon** key. A `sb_secret_...` or `service_role` key bypasses RLS and must never be placed in a `VITE_` variable. The app now ignores secret keys automatically.
+
+After the patch, a teacher only sees students in classes where `classes.teacher_id` is their profile, and students only see their own record.
 
 ---
 
