@@ -26,6 +26,18 @@ export function createCloudBackend(client) {
     return data ?? []
   }
 
+  // Row-level security is the real guard, but the app also scopes explicitly so
+  // a teacher never sees another teacher's classes or rosters even if a policy
+  // is missing in a particular Supabase project. Returns null for admins, which
+  // means "no restriction".
+  const scopedClassIds = async () => {
+    if (!profileCache?.id) return []
+    if (profileCache.role === 'admin') return null
+    const { data, error } = await client.from('classes').select('id').eq('teacher_id', profileCache.id)
+    if (error) throw toError(error)
+    return (data ?? []).map((row) => row.id)
+  }
+
   const backend = {
     mode: 'cloud',
 
@@ -70,8 +82,22 @@ export function createCloudBackend(client) {
 
     /* ------------------------------ classes ------------------------------ */
     async listClasses({ query = '' } = {}) {
-      let builder = (q) => q.eq('status', 'active').order('name')
-      if (query.trim()) builder = (q) => q.eq('status', 'active').or(`name.ilike.%${query.trim()}%,code.ilike.%${query.trim()}%,department.ilike.%${query.trim()}%`).order('name')
+      const allowed = await scopedClassIds()
+      if (allowed && allowed.length === 0) return []
+      let builder = (q) => {
+        let next = q.eq('status', 'active')
+        if (allowed) next = next.in('id', allowed)
+        return next.order('name')
+      }
+      if (query.trim()) {
+        builder = (q) => {
+          let next = q
+            .eq('status', 'active')
+            .or(`name.ilike.%${query.trim()}%,code.ilike.%${query.trim()}%,department.ilike.%${query.trim()}%`)
+          if (allowed) next = next.in('id', allowed)
+          return next.order('name')
+        }
+      }
       const rows = await select('class_overview', builder)
       return rows.map(mapClass)
     },
@@ -122,9 +148,15 @@ export function createCloudBackend(client) {
 
     /* ------------------------------ modules ------------------------------ */
     async listModules({ classId } = {}) {
-      const rows = await select('module_overview', (q) =>
-        (classId ? q.eq('class_id', classId) : q).order('name'),
-      )
+      const allowed = await scopedClassIds()
+      if (allowed && allowed.length === 0) return []
+      if (classId && allowed && !allowed.includes(classId)) return []
+      const rows = await select('module_overview', (q) => {
+        let next = q
+        if (allowed) next = next.in('class_id', allowed)
+        if (classId) next = next.eq('class_id', classId)
+        return next.order('name')
+      })
       return rows
     },
 
@@ -160,9 +192,13 @@ export function createCloudBackend(client) {
 
     /* ------------------------------ students ----------------------------- */
     async listStudents({ classId, query = '', status } = {}) {
+      const allowed = await scopedClassIds()
+      if (allowed && allowed.length === 0) return []
+      if (classId && allowed && !allowed.includes(classId)) return []
       let builder = (q) => q.order('full_name')
       builder = (q) => {
         let next = q
+        if (allowed) next = next.in('class_id', allowed)
         if (classId) next = next.eq('class_id', classId)
         if (status) next = next.eq('status', status)
         if (query.trim()) {
@@ -227,16 +263,21 @@ export function createCloudBackend(client) {
 
     /* ------------------------------ sessions ----------------------------- */
     async listSessions(filters = {}) {
+      const scoped = { ...filters }
+      if (profileCache && profileCache.role !== 'admin') {
+        if (scoped.teacherId && scoped.teacherId !== profileCache.id) return []
+        scoped.teacherId = profileCache.id
+      }
       let builder = (q) => q.order('starts_at')
       builder = (q) => {
         let next = q
-        if (filters.from) next = next.gte('starts_at', filters.from)
-        if (filters.to) next = next.lte('starts_at', filters.to)
-        if (filters.classId) next = next.eq('class_id', filters.classId)
-        if (filters.moduleId) next = next.eq('module_id', filters.moduleId)
-        if (filters.teacherId) next = next.eq('teacher_id', filters.teacherId)
-        if (filters.status) next = next.eq('status', filters.status)
-        if (filters.upcoming) next = next.gte('ends_at', new Date().toISOString())
+        if (scoped.from) next = next.gte('starts_at', scoped.from)
+        if (scoped.to) next = next.lte('starts_at', scoped.to)
+        if (scoped.classId) next = next.eq('class_id', scoped.classId)
+        if (scoped.moduleId) next = next.eq('module_id', scoped.moduleId)
+        if (scoped.teacherId) next = next.eq('teacher_id', scoped.teacherId)
+        if (scoped.status) next = next.eq('status', scoped.status)
+        if (scoped.upcoming) next = next.gte('ends_at', new Date().toISOString())
         return next.order('starts_at')
       }
       const rows = await select('session_overview', builder)
