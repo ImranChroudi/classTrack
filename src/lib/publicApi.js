@@ -5,7 +5,7 @@ import { toError } from './supabase'
 let cached = null
 
 const demoAuth =
-  import.meta.env.VITE_DEMO_AUTH === 'true' || !import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
+  import.meta.env.VITE_DEMO_AUTH == 'true' || !import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
 
 export async function getPublicApi() {
   if (cached) return cached
