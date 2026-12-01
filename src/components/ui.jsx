@@ -21,6 +21,7 @@ import {
   Loader2,
   MoreHorizontal,
   Search,
+  Sparkles,
   TriangleAlert,
   UploadCloud,
   X,
@@ -69,6 +70,22 @@ export function Button({
       {children}
       {IconRight ? <IconRight size={15} aria-hidden="true" /> : null}
     </button>
+  )
+}
+
+export function AutofillButton({ onClick, label = 'Autofill', className, disabled }) {
+  return (
+    <Button
+      type="button"
+      variant="soft"
+      size="sm"
+      icon={Sparkles}
+      className={className}
+      onClick={onClick}
+      disabled={disabled}
+    >
+      {label}
+    </Button>
   )
 }
 

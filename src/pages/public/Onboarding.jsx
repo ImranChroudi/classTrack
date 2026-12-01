@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Building2, CheckCircle2, GraduationCap, ShieldCheck, Users } from 'lucide-react'
 import { ROLE_HOME, useAuthContext } from '../../lib/auth'
-import { Badge, Button, Field, Input, Notice } from '../../components/ui'
+import { AutofillButton, Badge, Button, Field, Input, Notice } from '../../components/ui'
 
 const ROLES = [
   {
@@ -29,12 +29,19 @@ export default function Onboarding() {
   const auth = useAuthContext()
   const navigate = useNavigate()
   const isDemo = auth.mode === 'demo'
-  const roles = isDemo ? ROLES : ROLES.filter((item) => item.value === 'student')
-  const [role, setRole] = useState(isDemo ? 'teacher' : 'student')
+  // Administrators stay invitation-only; teachers and students can sign up directly.
+  const roles = isDemo ? ROLES : ROLES.filter((item) => item.value !== 'admin')
+  const [role, setRole] = useState('teacher')
   const [fullName, setFullName] = useState(auth.user.fullName ?? '')
   const [email, setEmail] = useState(auth.user.email ?? '')
   const [error, setError] = useState(null)
   const [saving, setSaving] = useState(false)
+
+  const fillExample = () => {
+    setFullName('Youssef El Amrani')
+    if (!email.trim()) setEmail('y.elamrani@issa.ma')
+    setError(null)
+  }
 
   useEffect(() => {
     if (auth.profile) navigate(ROLE_HOME[auth.profile.role] ?? '/app', { replace: true })
@@ -76,7 +83,7 @@ export default function Onboarding() {
           <p className="small muted mt-4" style={{ lineHeight: 1.6 }}>
             {isDemo
               ? 'This determines your navigation, permissions and the reports you can open. You can switch roles later by resetting the demo workspace.'
-              : 'New accounts start with the student workspace. If your institution invited you as a teacher or administrator, your role is restored automatically from your invitation.'}
+              : 'Choose the teacher workspace if you teach, or the student workspace if you are enrolled. Administrator accounts are created by invitation only.'}
           </p>
 
           {auth.institution ? (
@@ -111,7 +118,12 @@ export default function Onboarding() {
               ))}
             </div>
 
-            <div className="form-grid mt-20">
+            <div className="row between mt-20 mb-4">
+              <span className="xs muted">Fill your details with a realistic example.</span>
+              <AutofillButton onClick={fillExample} />
+            </div>
+
+            <div className="form-grid">
               <Field label="Full name" htmlFor="onboarding-name" required>
                 <Input
                   id="onboarding-name"
@@ -142,8 +154,8 @@ export default function Onboarding() {
               </Notice>
             ) : (
               <Notice tone="info" className="mt-16">
-                <strong>Invitation-based roles.</strong> Teacher and administrator profiles are created by
-                your institution. A new email address receives the student workspace.
+                <strong>Self-service teacher accounts.</strong> You can create a teacher workspace directly.
+                Administrator profiles are still created by your institution.
               </Notice>
             )}
 

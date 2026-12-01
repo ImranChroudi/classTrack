@@ -91,9 +91,10 @@ VITE_CLERK_PUBLISHABLE_KEY=pk_test_...
 Then:
 
 1. Apply [`supabase/migrations/0001_classtrack_v2.sql`](./supabase/migrations/0001_classtrack_v2.sql) in the Supabase SQL editor.
-2. Apply [`supabase/seed.sql`](./supabase/seed.sql) in the same editor.
-3. Activate the Clerk → Supabase native integration (below).
-4. `npm run dev` and sign in.
+2. If you already applied `0001` before teacher self-signup was added, apply [`supabase/migrations/0002_self_service_teacher.sql`](./supabase/migrations/0002_self_service_teacher.sql) instead of resetting the schema.
+3. Apply [`supabase/seed.sql`](./supabase/seed.sql) in the same editor.
+4. Activate the Clerk → Supabase native integration (below).
+5. `npm run dev` and sign in.
 
 > The migration starts with `drop schema public cascade; create schema public;` because ClassTrack v2 replaces the previous schema. Run it on a fresh project or a project whose public schema you are happy to reset.
 
@@ -107,8 +108,8 @@ The frontend calls `getToken()` on every Supabase request. Supabase validates th
 
 #### Roles and invitations
 
-- New self-service accounts always receive the **student** workspace. This is enforced server-side in `sync_profile`.
-- Teacher and administrator profiles are created by an administrator (`profiles.status = 'invited'`) and linked by email when the invited person signs up.
+- New self-service accounts can choose the **teacher** or **student** workspace during onboarding. The choice is validated server-side in `sync_profile`.
+- Administrator profiles remain invitation-only. An administrator can also invite teachers (`profiles.status = 'invited'`); the invitation is linked by email when the invited person signs up.
 - The seeded institution includes an administrator and four teachers, so you can also sign in with a seeded staff email to test those roles.
 
 Seeded staff emails:
@@ -121,7 +122,7 @@ Seeded staff emails:
 | Teacher | `m.ouazzani@issa.ma` |
 | Teacher | `i.tazi@issa.ma` |
 
-If you use a Clerk test instance, use Clerk's test email/code flow or create a user with one of these emails. A new email address creates a student profile.
+If you use a Clerk test instance, use Clerk's test email/code flow or create a user with one of these emails. A new email address can create either a teacher or student profile from the onboarding screen.
 
 ---
 

@@ -22,6 +22,7 @@ import { useAsync } from '../lib/hooks'
 import { DEPARTMENTS } from '../lib/constants.js'
 import { fmtDate } from '../lib/utils'
 import {
+  AutofillButton,
   Avatar,
   Badge,
   Button,
@@ -108,6 +109,41 @@ export function SettingsWorkspace({ role = 'teacher' }) {
 
   const sections = useMemo(() => SECTIONS.filter((item) => !item.adminOnly || isAdmin), [isAdmin])
   const institution = settings.data?.institution
+
+  const fillProfileExample = () => {
+    setProfileForm({
+      full_name: isStudent ? 'Aya El Idrissi' : 'Youssef El Amrani',
+      email: isStudent ? 'aya.elidrissi@etu.issa.ma' : 'y.elamrani@issa.ma',
+      phone: '+212 6 61 00 00 00',
+      department: isStudent ? '' : 'Génie Informatique',
+      title: isStudent ? '' : 'Enseignant',
+    })
+  }
+
+  const fillInstitutionExample = () => {
+    setInstitutionForm({
+      name: 'Institut Supérieur des Sciences Appliquées',
+      short_name: 'ISSA',
+      city: 'Casablanca',
+      country: 'Morocco',
+      academic_year: '2026–2027',
+      email: 'contact@issa.ma',
+      phone: '+212 5 22 00 00 00',
+      address: '12 Boulevard Mohammed V, Casablanca',
+    })
+  }
+
+  const fillRulesExample = () => {
+    setRules((prev) => ({
+      ...prev,
+      attendance_threshold: 75,
+      late_after_minutes: 10,
+      qr_rotation_minutes: 10,
+      face_recognition_enabled: false,
+      email_alerts: true,
+      weekly_digest: true,
+    }))
+  }
 
   const saveProfile = async (event) => {
     event.preventDefault()
@@ -255,6 +291,10 @@ export function SettingsWorkspace({ role = 'teacher' }) {
                 </div>
 
                 <form onSubmit={saveProfile}>
+                  <div className="row between mb-12">
+                    <span className="xs muted">Fill the form with a realistic example.</span>
+                    <AutofillButton onClick={fillProfileExample} />
+                  </div>
                   <div className="form-grid">
                     <Field label="Full name" htmlFor="settings-name" required className="span-2">
                       <Input id="settings-name" value={profileForm.full_name} onChange={(event) => setProfileForm((prev) => ({ ...prev, full_name: event.target.value }))} autoComplete="name" />
@@ -306,6 +346,10 @@ export function SettingsWorkspace({ role = 'teacher' }) {
 
                 <form onSubmit={saveInstitution}>
                   <fieldset disabled={!isAdmin} style={{ border: 0, padding: 0, margin: 0 }}>
+                    <div className="row between mb-12">
+                      <span className="xs muted">Fill the form with a realistic example.</span>
+                      <AutofillButton onClick={fillInstitutionExample} />
+                    </div>
                     <div className="form-grid">
                       <Field label="Institution name" htmlFor="inst-name" className="span-2">
                         <Input id="inst-name" value={institutionForm.name ?? ''} onChange={(event) => setInstitutionForm((prev) => ({ ...prev, name: event.target.value }))} />
@@ -403,6 +447,10 @@ export function SettingsWorkspace({ role = 'teacher' }) {
               <CardHead title="Attendance rules" description="Institution-wide thresholds applied to dashboards and reports." />
               <CardBody>
                 <form onSubmit={saveRules}>
+                  <div className="row between mb-12">
+                    <span className="xs muted">Fill the form with realistic example rules.</span>
+                    <AutofillButton onClick={fillRulesExample} />
+                  </div>
                   <div className="form-grid">
                     <Field label="Attendance threshold (%)" htmlFor="rule-threshold" hint="Students below this rate are flagged at risk.">
                       <Input id="rule-threshold" type="number" min="0" max="100" value={rules.attendance_threshold ?? 75} onChange={(event) => setRules((prev) => ({ ...prev, attendance_threshold: event.target.value }))} />

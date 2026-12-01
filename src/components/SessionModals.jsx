@@ -4,7 +4,7 @@ import { useAuthContext } from '../lib/auth'
 import { useAsync } from '../lib/hooks'
 import { ROOMS } from '../lib/constants.js'
 import { fmtDate, fmtTime } from '../lib/utils'
-import { Button, Field, Input, Modal, Notice, Select, Textarea, useToast } from './ui'
+import { AutofillButton, Button, Field, Input, Modal, Notice, Select, Textarea, useToast } from './ui'
 
 const toLocalDate = (value) => (value ? fmtDate(value, 'yyyy-MM-dd') : fmtDate(new Date(), 'yyyy-MM-dd'))
 const toLocalTime = (value) => (value ? fmtTime(value) : '08:30')
@@ -40,6 +40,20 @@ export function SessionFormModal({ open, onClose, classes = [], defaultClassId, 
   )
 
   const klass = classes.find((item) => item.id === classId)
+
+  const fillExample = () => {
+    const next = new Date()
+    next.setDate(next.getDate() + ((8 - next.getDay()) % 7 || 7))
+    setClassId(classId || defaultClassId || classes[0]?.id || '')
+    setModuleId(modules.data?.[0]?.id ?? '')
+    setDate(fmtDate(next, 'yyyy-MM-dd'))
+    setStart('10:15')
+    setEnd('11:45')
+    setRoom(klass?.room ?? ROOMS[3] ?? '')
+    setRepeatWeeks(8)
+    setNotes('Bring the lab sheet — attendance opens 10 minutes before the session.')
+    setError(null)
+  }
 
   useEffect(() => {
     if (!open) return
@@ -109,6 +123,10 @@ export function SessionFormModal({ open, onClose, classes = [], defaultClassId, 
       }
     >
       <form id="session-form" onSubmit={submit}>
+        <div className="row between mb-12">
+          <span className="xs muted">Fill the form with a realistic example.</span>
+          <AutofillButton onClick={fillExample} />
+        </div>
         {error ? <Notice tone="danger" className="mb-16">{error}</Notice> : null}
         <div className="form-grid">
           <Field label="Class" htmlFor="session-class" required>
@@ -183,6 +201,18 @@ export function RescheduleModal({ open, onClose, session, mode = 'reschedule', o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, session, mode])
 
+  const fillExample = () => {
+    const base = mode === 'postpone' ? new Date() : new Date(session?.starts_at ?? Date.now())
+    const next = new Date(base)
+    next.setDate(next.getDate() + 7)
+    setDate(fmtDate(next, 'yyyy-MM-dd'))
+    setStart('10:15')
+    setEnd('11:45')
+    if (mode !== 'postpone') setRoom(ROOMS[3] ?? '')
+    setReason('Moved to the next available slot to avoid a timetable clash.')
+    setError(null)
+  }
+
   const submit = async (event) => {
     event.preventDefault()
     setError(null)
@@ -224,6 +254,10 @@ export function RescheduleModal({ open, onClose, session, mode = 'reschedule', o
       }
     >
       <form id="reschedule-form" onSubmit={submit}>
+        <div className="row between mb-12">
+          <span className="xs muted">Fill the form with a realistic example.</span>
+          <AutofillButton onClick={fillExample} />
+        </div>
         {error ? <Notice tone="danger" className="mb-16">{error}</Notice> : null}
         <div className="form-grid">
           <Field label="New date" htmlFor="reschedule-date" required>

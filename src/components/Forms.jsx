@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAuthContext } from '../lib/auth'
 import { CLASS_COLORS, CLASS_TONE, DEPARTMENTS, LEVELS, ROOMS } from '../lib/constants.js'
 import { useToast } from './ui'
-import { Button, Field, Input, Modal, Select, Textarea } from './ui'
+import { AutofillButton, Button, Field, Input, Modal, Select, Textarea } from './ui'
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -39,13 +39,35 @@ const EMPTY_CLASS = {
   teacher_id: '',
 }
 
+const CLASS_SAMPLES = [
+  { name: 'Génie Informatique — 3A', code: 'GI-3A', level: '3ème année', department: 'Génie Informatique', room: 'Salle A12', color: 'indigo' },
+  { name: 'Ingénierie des Données — 2B', code: 'ID-2B', level: '2ème année', department: 'Ingénierie des Données', room: 'Labo Informatique 1', color: 'teal' },
+  { name: 'Génie Électrique — 4A', code: 'GE-4A', level: '4ème année', department: 'Génie Électrique', room: 'Labo Électronique', color: 'amber' },
+  { name: 'Génie Civil — 1A', code: 'GC-1A', level: '1ère année', department: 'Génie Civil', room: 'Amphi B', color: 'rose' },
+]
+
+const pick = (list) => list[Math.floor(Math.random() * list.length)]
+const uniqueSuffix = () => Math.floor(10 + Math.random() * 90)
+
 export function ClassFormModal({ open, onClose, initial, classId, teachers, onSaved }) {
   const auth = useAuthContext()
   const toast = useToast()
   const empty = { ...EMPTY_CLASS, teacher_id: teachers?.[0]?.id ?? auth.profile?.id ?? '' }
-  const { form, set, errors, setErrors } = useForm(open, initial, empty)
+  const { form, setForm, set, errors, setErrors } = useForm(open, initial, empty)
   const [saving, setSaving] = useState(false)
   const [serverError, setServerError] = useState(null)
+
+  const fillExample = () => {
+    const sample = pick(CLASS_SAMPLES)
+    setForm({
+      ...empty,
+      ...sample,
+      code: `${sample.code}-${uniqueSuffix()}`,
+      teacher_id: form.teacher_id || empty.teacher_id,
+    })
+    setErrors({})
+    setServerError(null)
+  }
 
   const submit = async (event) => {
     event.preventDefault()
@@ -97,6 +119,10 @@ export function ClassFormModal({ open, onClose, initial, classId, teachers, onSa
       }
     >
       <form id="class-form" onSubmit={submit}>
+        <div className="row between mb-12">
+          <span className="xs muted">Fill the form with a realistic example.</span>
+          <AutofillButton onClick={fillExample} />
+        </div>
         {serverError ? (
           <div className="notice notice-danger mb-16">{serverError}</div>
         ) : null}
@@ -183,13 +209,32 @@ export function ClassFormModal({ open, onClose, initial, classId, teachers, onSa
 
 const EMPTY_MODULE = { name: '', code: '', credits: 4, hours: 36, teacher_id: '', description: '' }
 
+const MODULE_SAMPLES = [
+  { name: 'Développement Web Avancé', code: 'DWA-301', credits: 4, hours: 36, description: 'React, API design, authentication and deployment for modern web applications.' },
+  { name: 'Bases de Données Relationnelles', code: 'BDR-201', credits: 5, hours: 42, description: 'Modelling, SQL, indexing, transactions and query optimisation.' },
+  { name: 'Réseaux et Sécurité', code: 'RSX-302', credits: 3, hours: 30, description: 'TCP/IP, routing, firewalls and an introduction to network security.' },
+  { name: 'Algorithmique Avancée', code: 'ALG-203', credits: 4, hours: 36, description: 'Graph algorithms, dynamic programming and complexity analysis.' },
+]
+
 export function ModuleFormModal({ open, onClose, classId, initial, moduleId, teachers, onSaved }) {
   const auth = useAuthContext()
   const toast = useToast()
   const empty = { ...EMPTY_MODULE, teacher_id: auth.profile?.id ?? '' }
-  const { form, set, errors, setErrors } = useForm(open, initial, empty)
+  const { form, setForm, set, errors, setErrors } = useForm(open, initial, empty)
   const [saving, setSaving] = useState(false)
   const [serverError, setServerError] = useState(null)
+
+  const fillExample = () => {
+    const sample = pick(MODULE_SAMPLES)
+    setForm({
+      ...empty,
+      ...sample,
+      code: `${sample.code}-${uniqueSuffix()}`,
+      teacher_id: form.teacher_id || empty.teacher_id,
+    })
+    setErrors({})
+    setServerError(null)
+  }
 
   const submit = async (event) => {
     event.preventDefault()
@@ -241,6 +286,10 @@ export function ModuleFormModal({ open, onClose, classId, initial, moduleId, tea
       }
     >
       <form id="module-form" onSubmit={submit}>
+        <div className="row between mb-12">
+          <span className="xs muted">Fill the form with a realistic example.</span>
+          <AutofillButton onClick={fillExample} />
+        </div>
         {serverError ? <div className="notice notice-danger mb-16">{serverError}</div> : null}
         <div className="form-grid">
           <Field label="Module name" htmlFor="module-name" required error={errors.name} className="span-2">
@@ -287,13 +336,40 @@ const EMPTY_STUDENT = {
   status: 'active',
 }
 
+const STUDENT_SAMPLES = [
+  { full_name: 'Aya El Idrissi', email: 'aya.elidrissi@etu.issa.ma', phone: '+212 6 61 24 18 07', program: 'Génie Informatique', level: '3ème année' },
+  { full_name: 'Mehdi Ouazzani', email: 'mehdi.ouazzani@etu.issa.ma', phone: '+212 6 62 09 43 51', program: 'Ingénierie des Données', level: '2ème année' },
+  { full_name: 'Sara Bennani', email: 'sara.bennani@etu.issa.ma', phone: '+212 6 63 77 20 14', program: 'Génie Électrique', level: '4ème année' },
+  { full_name: 'Yassine Cherkaoui', email: 'yassine.cherkaoui@etu.issa.ma', phone: '+212 6 64 31 55 92', program: 'Génie Civil', level: '1ère année' },
+]
+
 export function StudentFormModal({ open, onClose, initial, studentId, classes = [], defaultClassId, onSaved }) {
   const auth = useAuthContext()
   const toast = useToast()
   const empty = { ...EMPTY_STUDENT, class_id: defaultClassId ?? classes[0]?.id ?? '' }
-  const { form, set, errors, setErrors } = useForm(open, initial, empty)
+  const { form, setForm, set, errors, setErrors } = useForm(open, initial, empty)
   const [saving, setSaving] = useState(false)
   const [serverError, setServerError] = useState(null)
+
+  const fillExample = () => {
+    const sample = pick(STUDENT_SAMPLES)
+    const selected = classes.find((klass) => klass.id === form.class_id) ?? classes[0]
+    const local = sample.email.split('@')[0]
+    const classCode = (selected?.code ?? 'GI').replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 3) || 'GI'
+    setForm({
+      ...empty,
+      full_name: sample.full_name,
+      email: `${local}${uniqueSuffix()}@etu.issa.ma`,
+      student_number: `2026-${classCode}-${Math.floor(1000 + Math.random() * 9000)}`,
+      phone: sample.phone,
+      class_id: form.class_id || empty.class_id,
+      program: selected?.department ?? sample.program,
+      level: selected?.level ?? sample.level,
+      status: 'active',
+    })
+    setErrors({})
+    setServerError(null)
+  }
 
   const submit = async (event) => {
     event.preventDefault()
@@ -348,6 +424,10 @@ export function StudentFormModal({ open, onClose, initial, studentId, classes = 
       }
     >
       <form id="student-form" onSubmit={submit}>
+        <div className="row between mb-12">
+          <span className="xs muted">Fill the form with a realistic example.</span>
+          <AutofillButton onClick={fillExample} />
+        </div>
         {serverError ? <div className="notice notice-danger mb-16">{serverError}</div> : null}
         <div className="form-grid">
           <Field label="Full name" htmlFor="student-name" required error={errors.full_name} className="span-2">

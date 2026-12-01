@@ -167,8 +167,8 @@ export function SignUpPage() {
   return (
     <AuthLayout
       title="Create your account"
-      subtitle="Set up a teacher, administrator or student workspace in under a minute."
-      footer="By continuing you agree to your institution's data policy. Roles are confirmed by an administrator in production."
+      subtitle="Set up a teacher or student workspace in under a minute."
+      footer="By continuing you agree to your institution's data policy. Teacher and student accounts are self-service; administrator roles are confirmed by your institution."
     >
       {auth.user.provider === 'local' ? (
         <DemoAccess />

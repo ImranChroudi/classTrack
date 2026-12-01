@@ -972,10 +972,13 @@ begin
       raise exception 'No institution is configured. Run supabase/seed.sql first.' using errcode = 'P0001';
     end if;
 
-    -- New self-service accounts always start as students. Teacher and
-    -- administrator profiles are created by an administrator invitation and
-    -- linked by email in the branch above.
-    v_role := 'student';
+    -- New self-service accounts can choose the teacher or student workspace.
+    -- Administrator profiles stay invitation-only and are linked by email in
+    -- the branch above.
+    v_role := case
+      when lower(coalesce(trim(p_role), '')) = 'teacher' then 'teacher'
+      else 'student'
+    end;
 
     insert into public.profiles (
       institution_id, clerk_id, role, full_name, email, avatar_url, status, title

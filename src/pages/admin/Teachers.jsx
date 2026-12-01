@@ -14,6 +14,7 @@ import { useAuthContext } from '../../lib/auth'
 import { useAsync, useDebounced } from '../../lib/hooks'
 import { DEPARTMENTS } from '../../lib/constants.js'
 import {
+  AutofillButton,
   Avatar,
   Badge,
   Button,
@@ -42,6 +43,13 @@ const PAGE_SIZE = 10
 
 const STATUS_TONE = { active: 'success', invited: 'warning', suspended: 'danger' }
 
+const TEACHER_SAMPLES = [
+  { full_name: 'Salma Benjelloun', email: 's.benjelloun@issa.ma', phone: '+212 6 61 12 34 56', department: 'Génie Informatique', title: 'Maître de conférences' },
+  { full_name: 'Karim Tazi', email: 'k.tazi@issa.ma', phone: '+212 6 62 45 78 21', department: 'Ingénierie des Données', title: 'Enseignant' },
+  { full_name: 'Nadia El Fassi', email: 'n.elfassi@issa.ma', phone: '+212 6 63 90 11 44', department: 'Mathématiques & Physique', title: 'Professeure habilitée' },
+  { full_name: 'Omar Berrada', email: 'o.berrada@issa.ma', phone: '+212 6 64 27 63 09', department: 'Génie Électrique', title: 'Enseignant' },
+]
+
 function TeacherModal({ open, onClose, teacher, onSaved }) {
   const auth = useAuthContext()
   const toast = useToast()
@@ -60,6 +68,16 @@ function TeacherModal({ open, onClose, teacher, onSaved }) {
     })
     setError(null)
   }, [open, teacher])
+
+  const fillExample = () => {
+    const sample = TEACHER_SAMPLES[Math.floor(Math.random() * TEACHER_SAMPLES.length)]
+    const [local, domain] = sample.email.split('@')
+    setForm({
+      ...sample,
+      email: `${local}${Math.floor(10 + Math.random() * 90)}@${domain}`,
+    })
+    setError(null)
+  }
 
   const submit = async (event) => {
     event.preventDefault()
@@ -114,6 +132,10 @@ function TeacherModal({ open, onClose, teacher, onSaved }) {
       }
     >
       <form id="teacher-form" onSubmit={submit}>
+        <div className="row between mb-12">
+          <span className="xs muted">Fill the form with a realistic example.</span>
+          <AutofillButton onClick={fillExample} />
+        </div>
         {error ? <Notice tone="danger" className="mb-16">{error}</Notice> : null}
         <div className="form-grid">
           <Field label="Full name" htmlFor="teacher-name" required className="span-2">
