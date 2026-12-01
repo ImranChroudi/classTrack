@@ -98,6 +98,7 @@ Then:
    - [`0005_reports_attended_sessions.sql`](./supabase/migrations/0005_reports_attended_sessions.sql)
    - [`0006_session_conflicts.sql`](./supabase/migrations/0006_session_conflicts.sql)
    - [`0007_owner_profile_guard.sql`](./supabase/migrations/0007_owner_profile_guard.sql)
+   - [`0008_invitation_only_signup.sql`](./supabase/migrations/0008_invitation_only_signup.sql)
 3. Apply [`supabase/seed.sql`](./supabase/seed.sql) in the same editor.
 4. Activate the Clerk → Supabase native integration (below).
 5. `npm run dev` and sign in.
@@ -128,7 +129,27 @@ Seeded staff emails:
 | Teacher | `m.ouazzani@issa.ma` |
 | Teacher | `i.tazi@issa.ma` |
 
-If you use a Clerk test instance, use Clerk's test email/code flow or create a user with one of these emails. A new email address can create either a teacher or student profile from the onboarding screen.
+If you use a Clerk test instance, use Clerk's test email/code flow or create a user with one of these emails. Teachers and administrators must be invited first; students must already exist in a class roster. The onboarding screen asks for the same full name and email the administrator registered.
+
+### Teacher and student sign-up rules
+
+- **Teacher**: the administrator creates the teacher from **Admin → Teachers** (status `invited`). The teacher signs up with the same full name and email; the profile is linked and activated. A different name or email is rejected.
+- **Administrator**: invitation-only, same name and email check. Administrators are not offered as a self-service role.
+- **Student**: the administrator adds the student to a class first. The student signs up with the same full name and email and is linked to that student record. Unknown students are rejected.
+
+The rules are enforced by `public.sync_profile` in Postgres (migration `0008`), so they also apply outside the UI.
+
+#### Emailing an invitation
+
+In **Admin → Teachers**, click the mail icon next to an invited teacher (or **Actions → Send invitation email**). Without an email provider the app opens your mail app with a pre-filled invitation. To send directly from the app, configure EmailJS:
+
+```dotenv
+VITE_EMAILJS_SERVICE_ID=service_...
+VITE_EMAILJS_TEMPLATE_ID=template_...
+VITE_EMAILJS_PUBLIC_KEY=...
+```
+
+The EmailJS template should map `to_email`, `subject`, `message` and `invite_link`. The invitation always contains the teacher's full name, the email they must use, and the sign-up link.
 
 ---
 
@@ -143,6 +164,9 @@ If you use a Clerk test instance, use Clerk's test email/code flow or create a u
 | `VITE_AI_ENDPOINT` | No | Vision endpoint for timetable image extraction |
 | `VITE_GEMINI_API_KEY` | No | Gemini API key used for client-side timetable image extraction |
 | `VITE_GEMINI_BASE_URL` | No | Gemini generateContent URL (model + endpoint) |
+| `VITE_EMAILJS_SERVICE_ID` | No | EmailJS service used to email teacher invitations |
+| `VITE_EMAILJS_TEMPLATE_ID` | No | EmailJS template; expose `to_email`, `subject`, `message` and `invite_link` |
+| `VITE_EMAILJS_PUBLIC_KEY` | No | EmailJS public key (safe in the browser) |
 
 When Supabase is configured but the schema is missing, the app automatically falls back to a clearly labelled local demo workspace instead of crashing. The demo banner now shows the exact Supabase error so you can tell whether the schema is missing or the project is unreachable.
 
@@ -157,13 +181,14 @@ If the badge says **Local demo**, the app is not writing to Supabase. Check, in 
 
 Only after the badge disappears should you add students; they will then appear in the `students` table.
 
-### Troubleshooting: choosing Teacher creates a student profile
+### Troubleshooting: teacher sign-up is rejected
 
-The role is applied by `public.sync_profile` in Postgres, not by the browser. If an older version of that function is installed, every new account is forced to `student`.
+`public.sync_profile` only allows teacher accounts that already exist as an invitation. The message is `No teacher invitation matches this name and email.`
 
-1. Run [`supabase/migrations/0002_self_service_teacher.sql`](./supabase/migrations/0002_self_service_teacher.sql) in the Supabase SQL Editor.
-2. Sign in again and choose **Teacher**. A profile that was already created as a student is upgraded automatically.
-3. If you are already signed in as a student and cannot reach the onboarding screen, promote the profile manually and reload:
+1. Make sure the invitation exists in **Admin → Teachers** with status `invited`.
+2. The teacher must sign up with the **same full name and email** (case and repeated spaces do not matter, but extra or missing names do).
+3. Run [`supabase/migrations/0008_invitation_only_signup.sql`](./supabase/migrations/0008_invitation_only_signup.sql) if the database still uses an older `sync_profile`.
+4. To promote an existing account manually, run the update below. If it fails with `Only an administrator can change role, status, institution or identity link`, apply [`0007_owner_profile_guard.sql`](./supabase/migrations/0007_owner_profile_guard.sql) first, then repeat it.
 
    ```sql
    update public.profiles
@@ -171,9 +196,7 @@ The role is applied by `public.sync_profile` in Postgres, not by the browser. If
    where lower(email) = lower('your@email.com');
    ```
 
-   If that update fails with `Only an administrator can change role, status, institution or identity link`, run [`supabase/migrations/0007_owner_profile_guard.sql`](./supabase/migrations/0007_owner_profile_guard.sql) first, then repeat the update. The SQL Editor runs without a signed-in user, so the guard must trust the database owner.
-
-The onboarding screen now shows an explicit error instead of silently opening the student workspace when the database function is out of date.
+The SQL Editor runs without a signed-in user, so the guard must trust the database owner.
 
 ### Troubleshooting: teachers see other teachers' students
 

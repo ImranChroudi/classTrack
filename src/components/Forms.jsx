@@ -298,9 +298,9 @@ export function ModuleFormModal({ open, onClose, classId, initial, moduleId, tea
           <Field label="Module code" htmlFor="module-code" required error={errors.code}>
             <Input id="module-code" value={form.code} onChange={(event) => set('code', event.target.value.toUpperCase())} placeholder="DWA-301" className="mono" invalid={Boolean(errors.code)} />
           </Field>
-          <Field label="Credits" htmlFor="module-credits">
+          {/* <Field label="Credits" htmlFor="module-credits">
             <Input id="module-credits" type="number" min="0" max="30" value={form.credits} onChange={(event) => set('credits', event.target.value)} />
-          </Field>
+          </Field> */}
           <Field label="Total hours" htmlFor="module-hours">
             <Input id="module-hours" type="number" min="0" max="300" value={form.hours} onChange={(event) => set('hours', event.target.value)} />
           </Field>

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useAuthContext } from '../../lib/auth'
 import { useAsync, useDebounced } from '../../lib/hooks'
+import { sendInviteEmail } from '../../lib/inviteEmail'
 import { DEPARTMENTS } from '../../lib/constants.js'
 import {
   AutofillButton,
@@ -105,7 +106,7 @@ function TeacherModal({ open, onClose, teacher, onSaved }) {
           department: form.department || null,
           title: form.title.trim() || 'Enseignant',
         })
-        toast.success('Invitation created', `${form.full_name} can now sign in with ${form.email}.`)
+        toast.success('Invitation created', `${form.full_name} can join with ${form.email}. Use the mail icon to email it.`)
       }
       onSaved?.()
       onClose()
@@ -121,12 +122,12 @@ function TeacherModal({ open, onClose, teacher, onSaved }) {
       open={open}
       onClose={onClose}
       title={teacher ? 'Edit teacher' : 'Invite a teacher'}
-      description={teacher ? 'Update the profile shown across classes and reports.' : 'They will join the institution when they sign in with this email.'}
+      description={teacher ? 'Update the profile shown across classes and reports.' : 'They can join after signing up with this exact full name and email.'}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
           <Button type="submit" form="teacher-form" variant="primary" loading={saving} icon={teacher ? Pencil : UserPlus}>
-            {teacher ? 'Save changes' : 'Send invitation'}
+            {teacher ? 'Save changes' : 'Create invitation'}
           </Button>
         </>
       }
@@ -206,6 +207,25 @@ export default function AdminTeachers() {
       teachers.reload()
     } catch (error) {
       toast.error('Could not update the teacher', error.message)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const emailInvite = async (teacher) => {
+    setBusyId(teacher.id)
+    try {
+      const channel = await sendInviteEmail({
+        fullName: teacher.full_name,
+        email: teacher.email,
+        institutionName: auth.institution?.name,
+      })
+      toast.success(
+        channel === 'email' ? 'Invitation email sent' : 'Email draft opened',
+        channel === 'email' ? teacher.email : `Send the draft to ${teacher.email}`,
+      )
+    } catch (error) {
+      toast.error('Could not send the invitation', error.message)
     } finally {
       setBusyId(null)
     }
@@ -308,9 +328,20 @@ export default function AdminTeachers() {
                       </td>
                       <td>
                         <div className="actions">
+                          {teacher.status === 'invited' ? (
+                            <IconButton
+                              label={`Email invitation to ${teacher.full_name}`}
+                              icon={Mail}
+                              onClick={() => emailInvite(teacher)}
+                              disabled={busyId === teacher.id}
+                            />
+                          ) : null}
                           <IconButton label={`Edit ${teacher.full_name}`} icon={Pencil} onClick={() => { setEditing(teacher); setFormOpen(true) }} />
                           <Menu button={<IconButton label={`Actions for ${teacher.full_name}`} icon={UserCheck} />}>
                             <MenuItem onClick={() => { setEditing(teacher); setFormOpen(true) }}>Edit profile</MenuItem>
+                            {teacher.status === 'invited' ? (
+                              <MenuItem icon={Mail} onClick={() => emailInvite(teacher)} disabled={busyId === teacher.id}>Send invitation email</MenuItem>
+                            ) : null}
                             {teacher.status !== 'active' ? (
                               <MenuItem icon={UserCheck} onClick={() => changeStatus(teacher, 'active')} disabled={busyId === teacher.id}>Activate access</MenuItem>
                             ) : null}

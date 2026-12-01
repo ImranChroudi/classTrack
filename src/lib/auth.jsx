@@ -249,10 +249,10 @@ export function AuthProvider({ children }) {
         avatarUrl: identity.avatarUrl,
         role,
       })
-      if (role === 'teacher' && result.profile?.role !== 'teacher') {
+      if (role === 'teacher' && result.profile?.role === 'student') {
         throw new Error(
           state.mode === 'cloud'
-            ? 'Your Supabase project still forces new accounts to the student role. Run supabase/migrations/0002_self_service_teacher.sql in the Supabase SQL Editor, then click “Open my workspace” again.'
+            ? 'Your account is still a student profile. Ask an administrator to invite you as a teacher with this exact name and email.'
             : 'This demo identity is linked to a student profile, so the teacher role could not be applied.',
         )
       }

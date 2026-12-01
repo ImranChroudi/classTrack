@@ -83,7 +83,7 @@ export default function Onboarding() {
           <p className="small muted mt-4" style={{ lineHeight: 1.6 }}>
             {isDemo
               ? 'This determines your navigation, permissions and the reports you can open. You can switch roles later by resetting the demo workspace.'
-              : 'Choose the teacher workspace if you teach, or the student workspace if you are enrolled. Administrator accounts are created by invitation only.'}
+              : 'Choose the teacher workspace if you were invited to teach, or the student workspace if your institution already added you to a class roster. Administrator accounts are created by invitation only.'}
           </p>
 
           {auth.institution ? (
@@ -154,8 +154,9 @@ export default function Onboarding() {
               </Notice>
             ) : (
               <Notice tone="info" className="mt-16">
-                <strong>Self-service teacher accounts.</strong> You can create a teacher workspace directly.
-                Administrator profiles are still created by your institution.
+                <strong>Invitation only.</strong> Teachers and administrators must be invited by the
+                institution first. Use the exact name and email your administrator registered. Students
+                must already exist in a class roster.
               </Notice>
             )}
 

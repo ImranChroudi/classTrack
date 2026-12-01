@@ -1,10 +1,9 @@
 -- ============================================================================
--- 0002 — allow self-service teacher sign-up
+-- 0002 — teacher sign-up compatibility patch
 -- ----------------------------------------------------------------------------
--- Run this patch if you already applied 0001 before teacher self-signup was
--- supported. It replaces public.sync_profile so a new account may choose the
--- teacher or student workspace, and an existing self-service student profile
--- can upgrade to teacher. Administrator profiles stay invitation-only.
+-- Kept for databases created before this patch existed. The authoritative
+-- version of sync_profile is in 0008; both require an invitation for
+-- teacher/administrator sign-up and a student record for student sign-up.
 -- Safe to run more than once.
 -- ============================================================================
 
@@ -23,123 +22,177 @@ declare
   v_clerk text := public.ct_clerk_id();
   v_profile public.profiles%rowtype;
   v_institution public.institutions%rowtype;
-  v_role text;
-  v_class public.classes%rowtype;
+  v_role text := lower(coalesce(trim(p_role), ''));
+  v_name text := nullif(trim(p_full_name), '');
+  v_email text := nullif(trim(p_email), '');
   v_student public.students%rowtype;
-  v_student_number text;
 begin
   if v_clerk is null then
     raise exception 'Missing Clerk identity.' using errcode = '28000';
   end if;
-
-  select * into v_profile from public.profiles where clerk_id = v_clerk limit 1;
-
-  if v_profile.id is null and nullif(trim(p_email), '') is not null then
-    select * into v_profile
-    from public.profiles
-    where lower(email) = lower(trim(p_email))
-      and (clerk_id is null or clerk_id = v_clerk)
-    limit 1;
+  if v_name is null or v_email is null then
+    raise exception 'Your name and email are required.' using errcode = '22023';
   end if;
 
+  -- A profile already linked to this Clerk identity is a returning user.
+  select * into v_profile from public.profiles where clerk_id = v_clerk limit 1;
+
   if v_profile.id is not null then
+    if v_profile.status = 'suspended' then
+      raise exception 'Your account is suspended. Contact your administrator.' using errcode = '42501';
+    end if;
+
     perform set_config('app.classtrack_profile_admin', 'on', true);
     update public.profiles
-    set clerk_id = v_clerk,
-        full_name = coalesce(nullif(trim(p_full_name), ''), full_name),
-        email = coalesce(nullif(trim(p_email), ''), email),
+    set full_name = v_name,
+        email = v_email,
         avatar_url = coalesce(p_avatar_url, avatar_url),
-        status = case when status = 'invited' then 'active' else status end,
-        -- A self-service student may upgrade to the teacher workspace. Admin
-        -- profiles stay administrator-only and can never be created this way.
-        role = case
-          when v_profile.role = 'admin' then 'admin'
-          when lower(coalesce(trim(p_role), '')) = 'teacher' then 'teacher'
-          else v_profile.role
-        end,
-        title = case
-          when v_profile.role = 'student' and lower(coalesce(trim(p_role), '')) = 'teacher'
-            then coalesce(nullif(v_profile.title, ''), 'Enseignant')
-          else v_profile.title
-        end
+        status = case when status = 'invited' then 'active' else status end
     where id = v_profile.id
     returning * into v_profile;
     perform set_config('app.classtrack_profile_admin', 'off', true);
   else
-    select * into v_institution from public.institutions order by created_at limit 1;
-    if v_institution.id is null then
-      raise exception 'No institution is configured. Run supabase/seed.sql first.' using errcode = 'P0001';
+    -- Administrator invitations are linked whatever workspace was selected.
+    select * into v_profile
+    from public.profiles
+    where lower(email) = lower(v_email)
+      and lower(regexp_replace(trim(full_name), '\s+', ' ', 'g')) =
+          lower(regexp_replace(v_name, '\s+', ' ', 'g'))
+      and role = 'admin'
+      and (clerk_id is null or clerk_id = v_clerk)
+    limit 1;
+
+    if v_profile.id is not null then
+      if v_profile.status = 'suspended' then
+        raise exception 'Your account is suspended. Contact your administrator.' using errcode = '42501';
+      end if;
+
+      perform set_config('app.classtrack_profile_admin', 'on', true);
+      update public.profiles
+      set clerk_id = v_clerk,
+          full_name = v_name,
+          email = v_email,
+          avatar_url = coalesce(p_avatar_url, avatar_url),
+          status = case when status = 'invited' then 'active' else status end
+      where id = v_profile.id
+      returning * into v_profile;
+      perform set_config('app.classtrack_profile_admin', 'off', true);
+
+    elsif v_role in ('teacher', 'admin') then
+      -- Teachers must already exist as an invitation created by the
+      -- institution. Both the name and the email must match.
+      select * into v_profile
+      from public.profiles
+      where lower(email) = lower(v_email)
+        and lower(regexp_replace(trim(full_name), '\s+', ' ', 'g')) =
+            lower(regexp_replace(v_name, '\s+', ' ', 'g'))
+        and role = v_role
+        and (clerk_id is null or clerk_id = v_clerk)
+      limit 1;
+
+      if v_profile.id is null then
+        raise exception 'No % invitation matches this name and email. Ask your administrator to invite you with the exact name and email.', v_role
+          using errcode = '42501';
+      end if;
+      if v_profile.status = 'suspended' then
+        raise exception 'Your account is suspended. Contact your administrator.' using errcode = '42501';
+      end if;
+
+      perform set_config('app.classtrack_profile_admin', 'on', true);
+      update public.profiles
+      set clerk_id = v_clerk,
+          full_name = v_name,
+          email = v_email,
+          avatar_url = coalesce(p_avatar_url, avatar_url),
+          status = case when status = 'invited' then 'active' else status end
+      where id = v_profile.id
+      returning * into v_profile;
+      perform set_config('app.classtrack_profile_admin', 'off', true);
+
+    else
+      -- Students must match a record the institution created in public.students.
+      select * into v_student
+      from public.students
+      where lower(email) = lower(v_email)
+        and lower(regexp_replace(trim(full_name), '\s+', ' ', 'g')) =
+            lower(regexp_replace(v_name, '\s+', ' ', 'g'))
+      order by (status = 'active') desc, created_at
+      limit 1;
+
+      if v_student.id is null then
+        raise exception 'No student record matches this name and email. Ask your administrator to add you to a class first.'
+          using errcode = '42501';
+      end if;
+      if v_student.status <> 'active' then
+        raise exception 'Your student record is not active. Contact your administrator.' using errcode = '42501';
+      end if;
+
+      if v_student.profile_id is not null then
+        select * into v_profile from public.profiles where id = v_student.profile_id;
+      else
+        select * into v_profile
+        from public.profiles
+        where lower(email) = lower(v_email)
+          and (clerk_id is null or clerk_id = v_clerk)
+        limit 1;
+
+        if v_profile.id is not null and v_profile.role <> 'student' then
+          raise exception 'This email is already registered as a %. Contact your administrator.', v_profile.role
+            using errcode = '42501';
+        end if;
+      end if;
+
+      if v_profile.id is not null then
+        if v_profile.role <> 'student' then
+          raise exception 'This student record is linked to a non-student profile. Contact your administrator.'
+            using errcode = '42501';
+        end if;
+        if v_profile.clerk_id is not null and v_profile.clerk_id <> v_clerk then
+          raise exception 'This student record is already linked to another account. Contact your administrator.'
+            using errcode = '42501';
+        end if;
+        if v_profile.status = 'suspended' then
+          raise exception 'Your account is suspended. Contact your administrator.' using errcode = '42501';
+        end if;
+
+        perform set_config('app.classtrack_profile_admin', 'on', true);
+        update public.profiles
+        set clerk_id = v_clerk,
+            full_name = v_name,
+            email = v_email,
+            avatar_url = coalesce(p_avatar_url, avatar_url),
+            status = 'active'
+        where id = v_profile.id
+        returning * into v_profile;
+        perform set_config('app.classtrack_profile_admin', 'off', true);
+      else
+        if exists (select 1 from public.profiles where lower(email) = lower(v_email)) then
+          raise exception 'This email is already registered. Contact your administrator.' using errcode = '42501';
+        end if;
+
+        insert into public.profiles (
+          institution_id, clerk_id, role, full_name, email, avatar_url, status
+        ) values (
+          v_student.institution_id,
+          v_clerk,
+          'student',
+          v_name,
+          v_email,
+          p_avatar_url,
+          'active'
+        )
+        returning * into v_profile;
+      end if;
+
+      update public.students
+      set profile_id = v_profile.id,
+          full_name = v_profile.full_name,
+          email = v_profile.email
+      where id = v_student.id;
     end if;
-
-    -- New self-service accounts can choose the teacher or student workspace.
-    -- Administrator profiles stay invitation-only and are linked by email in
-    -- the branch above.
-    v_role := case
-      when lower(coalesce(trim(p_role), '')) = 'teacher' then 'teacher'
-      else 'student'
-    end;
-
-    insert into public.profiles (
-      institution_id, clerk_id, role, full_name, email, avatar_url, status, title
-    ) values (
-      v_institution.id,
-      v_clerk,
-      v_role,
-      coalesce(nullif(trim(p_full_name), ''), split_part(coalesce(p_email, 'New user'), '@', 1)),
-      coalesce(nullif(trim(p_email), ''), concat(v_clerk, '@clerk.local')),
-      p_avatar_url,
-      'active',
-      case when v_role = 'teacher' then 'Enseignant' when v_role = 'admin' then 'Administration' else null end
-    )
-    returning * into v_profile;
-
   end if;
 
   select * into v_institution from public.institutions where id = v_profile.institution_id;
-
-  if v_profile.role = 'student' then
-    select * into v_student
-    from public.students
-    where lower(email) = lower(v_profile.email)
-    order by (profile_id = v_profile.id) desc
-    limit 1;
-
-    if v_student.id is not null then
-      if v_student.profile_id is null or v_student.profile_id = v_profile.id then
-        update public.students
-        set profile_id = v_profile.id,
-            full_name = v_profile.full_name,
-            email = v_profile.email
-        where id = v_student.id;
-      end if;
-    else
-      select * into v_class from public.classes
-      where institution_id = v_institution.id and status = 'active'
-      order by code
-      limit 1;
-
-      if v_class.id is not null then
-        select concat(to_char(now(), 'YYYY'), '-', lpad((count(*) + 1)::text, 4, '0'))
-        into v_student_number
-        from public.students;
-
-        insert into public.students (
-          institution_id, class_id, profile_id, full_name, email, student_number, program, level, status
-        ) values (
-          v_institution.id,
-          v_class.id,
-          v_profile.id,
-          v_profile.full_name,
-          v_profile.email,
-          v_student_number,
-          v_class.department,
-          v_class.level,
-          'active'
-        )
-        on conflict (student_number) do nothing;
-      end if;
-    end if;
-  end if;
 
   return jsonb_build_object(
     'profile', to_jsonb(v_profile),
