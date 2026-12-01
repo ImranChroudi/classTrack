@@ -962,7 +962,19 @@ begin
         full_name = coalesce(nullif(trim(p_full_name), ''), full_name),
         email = coalesce(nullif(trim(p_email), ''), email),
         avatar_url = coalesce(p_avatar_url, avatar_url),
-        status = case when status = 'invited' then 'active' else status end
+        status = case when status = 'invited' then 'active' else status end,
+        -- A self-service student may upgrade to the teacher workspace. Admin
+        -- profiles stay administrator-only and can never be created this way.
+        role = case
+          when v_profile.role = 'admin' then 'admin'
+          when lower(coalesce(trim(p_role), '')) = 'teacher' then 'teacher'
+          else v_profile.role
+        end,
+        title = case
+          when v_profile.role = 'student' and lower(coalesce(trim(p_role), '')) = 'teacher'
+            then coalesce(nullif(v_profile.title, ''), 'Enseignant')
+          else v_profile.title
+        end
     where id = v_profile.id
     returning * into v_profile;
     perform set_config('app.classtrack_profile_admin', 'off', true);

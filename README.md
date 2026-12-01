@@ -151,6 +151,22 @@ If the badge says **Local demo**, the app is not writing to Supabase. Check, in 
 
 Only after the badge disappears should you add students; they will then appear in the `students` table.
 
+### Troubleshooting: choosing Teacher creates a student profile
+
+The role is applied by `public.sync_profile` in Postgres, not by the browser. If an older version of that function is installed, every new account is forced to `student`.
+
+1. Run [`supabase/migrations/0002_self_service_teacher.sql`](./supabase/migrations/0002_self_service_teacher.sql) in the Supabase SQL Editor.
+2. Sign in again and choose **Teacher**. A profile that was already created as a student is upgraded automatically.
+3. If you are already signed in as a student and cannot reach the onboarding screen, promote the profile manually and reload:
+
+   ```sql
+   update public.profiles
+   set role = 'teacher', title = coalesce(title, 'Enseignant')
+   where lower(email) = lower('your@email.com');
+   ```
+
+The onboarding screen now shows an explicit error instead of silently opening the student workspace when the database function is out of date.
+
 ---
 
 ## Database model
