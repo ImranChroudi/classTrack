@@ -1114,12 +1114,14 @@ begin
 
   select coalesce(jsonb_agg(to_jsonb(s) order by s.starts_at), '[]'::jsonb)
   into v_next
-  from public.session_overview s
-  where s.teacher_id = v_profile.id
-    and s.starts_at > now()
-    and s.status <> 'cancelled'
-  order by s.starts_at
-  limit 6;
+  from (
+    select * from public.session_overview s
+    where s.teacher_id = v_profile.id
+      and s.starts_at > now()
+      and s.status <> 'cancelled'
+    order by s.starts_at
+    limit 6
+  ) s;
 
   select coalesce(jsonb_agg(to_jsonb(s) order by s.starts_at), '[]'::jsonb)
   into v_today

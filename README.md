@@ -91,7 +91,9 @@ VITE_CLERK_PUBLISHABLE_KEY=pk_test_...
 Then:
 
 1. Apply [`supabase/migrations/0001_classtrack_v2.sql`](./supabase/migrations/0001_classtrack_v2.sql) in the Supabase SQL editor.
-2. If you already applied `0001` before teacher self-signup was added, apply [`supabase/migrations/0002_self_service_teacher.sql`](./supabase/migrations/0002_self_service_teacher.sql) instead of resetting the schema.
+2. If you already applied `0001` earlier, apply the remaining patches in order instead of resetting the schema:
+   - [`0002_self_service_teacher.sql`](./supabase/migrations/0002_self_service_teacher.sql)
+   - [`0003_teacher_dashboard_fix.sql`](./supabase/migrations/0003_teacher_dashboard_fix.sql)
 3. Apply [`supabase/seed.sql`](./supabase/seed.sql) in the same editor.
 4. Activate the Clerk → Supabase native integration (below).
 5. `npm run dev` and sign in.
