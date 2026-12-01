@@ -250,8 +250,8 @@ export function ReportsWorkspace({ scope = 'teacher' }) {
         <Card>
           <EmptyState
             icon={BarChart3}
-            title="No completed sessions in this range"
-            description="Attendance reports are built from completed sessions. Widen the date range or choose another class."
+            title="No attended sessions in this range"
+            description="Reports include sessions where attendance was recorded. Widen the date range or choose another class."
             action={<Button variant="secondary" onClick={() => applyPreset('90')}>Try the last 90 days</Button>}
           />
         </Card>

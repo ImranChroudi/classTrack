@@ -2310,7 +2310,8 @@ begin
   select coalesce(array_agg(id), '{}'::uuid[]) into v_sessions
   from public.sessions
   where institution_id = v_profile.institution_id
-    and status = 'completed'
+    and status <> 'cancelled'
+    and (status = 'completed' or attendance_taken)
     and starts_at >= v_from
     and starts_at < v_to
     and (p_class_id is null or class_id = p_class_id)
