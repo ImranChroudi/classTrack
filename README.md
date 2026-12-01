@@ -97,6 +97,7 @@ Then:
    - [`0004_enable_rls.sql`](./supabase/migrations/0004_enable_rls.sql)
    - [`0005_reports_attended_sessions.sql`](./supabase/migrations/0005_reports_attended_sessions.sql)
    - [`0006_session_conflicts.sql`](./supabase/migrations/0006_session_conflicts.sql)
+   - [`0007_owner_profile_guard.sql`](./supabase/migrations/0007_owner_profile_guard.sql)
 3. Apply [`supabase/seed.sql`](./supabase/seed.sql) in the same editor.
 4. Activate the Clerk → Supabase native integration (below).
 5. `npm run dev` and sign in.
@@ -169,6 +170,8 @@ The role is applied by `public.sync_profile` in Postgres, not by the browser. If
    set role = 'teacher', title = coalesce(title, 'Enseignant')
    where lower(email) = lower('your@email.com');
    ```
+
+   If that update fails with `Only an administrator can change role, status, institution or identity link`, run [`supabase/migrations/0007_owner_profile_guard.sql`](./supabase/migrations/0007_owner_profile_guard.sql) first, then repeat the update. The SQL Editor runs without a signed-in user, so the guard must trust the database owner.
 
 The onboarding screen now shows an explicit error instead of silently opening the student workspace when the database function is out of date.
 

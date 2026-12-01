@@ -389,10 +389,28 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  v_claims jsonb;
 begin
   if current_setting('app.classtrack_profile_admin', true) = 'on' then
     return new;
   end if;
+
+  -- Direct database sessions (SQL editor, migrations, table editor) and the
+  -- service role are trusted. End-user API requests always carry JWT claims.
+  begin
+    v_claims := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
+  exception when others then
+    v_claims := null;
+  end;
+
+  if session_user in ('postgres', 'supabase_admin') then
+    return new;
+  end if;
+  if v_claims is null or coalesce(v_claims ->> 'role', '') = 'service_role' then
+    return new;
+  end if;
+
   if public.ct_is_admin() then
     return new;
   end if;
