@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import {
+  AlertTriangle,
   ArrowRight,
   BarChart3,
   BookOpen,
@@ -8,10 +9,15 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  FileText,
+  Globe2,
   GraduationCap,
   QrCode,
+  Rocket,
   ShieldCheck,
   Sparkles,
+  Target,
+  TrendingDown,
   Users,
   Wand2,
 } from 'lucide-react'
@@ -57,6 +63,80 @@ const STEPS = [
   { number: '03', title: 'Take attendance', body: 'Open the live session, mark present, absent or late, and export the evidence.' },
 ]
 
+const PROBLEMS = [
+  {
+    icon: FileText,
+    title: 'Paper registers get lost',
+    body: 'A sheet left in a classroom or damaged in a bag can erase weeks of proof. Rebuilding it from memory is guesswork.',
+  },
+  {
+    icon: Clock,
+    title: 'Hours disappear into manual tracking',
+    body: 'Re-typing names, recounting rows and copying totals into spreadsheets steals time that belongs to teaching.',
+  },
+  {
+    icon: TrendingDown,
+    title: 'No early warning for each student',
+    body: 'Knowing who is slipping below the attendance threshold means recalculating every rate by hand, one name at a time.',
+  },
+  {
+    icon: AlertTriangle,
+    title: 'Disputes without evidence',
+    body: 'When a student or a council asks for proof, scattered notes and half-finished sheets rarely tell the whole story.',
+  },
+]
+
+const TOOLS = [
+  {
+    name: 'React',
+    logo: '/logos/react.svg',
+    role: 'Interface layer',
+    body: 'A fast, accessible workspace for teachers, students and administrators.',
+  },
+  {
+    name: 'Clerk',
+    logo: '/logos/clerk.svg',
+    role: 'Authentication',
+    body: 'Secure sign-in, session handling and role-aware onboarding.',
+  },
+  {
+    name: 'Supabase',
+    logo: '/logos/supabase.svg',
+    role: 'Database & storage',
+    body: 'Postgres records, row-level access rules and durable attendance history.',
+  },
+  {
+    name: 'Gemini AI',
+    logo: '/logos/gemini.svg',
+    role: 'Timetable extraction',
+    body: 'Turns a photo of a printed schedule into an editable weekly timetable.',
+  },
+  {
+    name: 'Cloudflare',
+    logo: '/logos/cloudflare.svg',
+    role: 'Hosting & delivery',
+    body: 'Global edge delivery that keeps check-in fast from any campus network.',
+  },
+]
+
+const VISIONS = [
+  {
+    icon: Target,
+    title: 'Every session, verifiable',
+    body: 'Attendance evidence that is captured in seconds, stored safely and trusted by academic councils.',
+  },
+  {
+    icon: Rocket,
+    title: 'Less admin, more teaching',
+    body: 'Automate rosters, timetables and reports so teachers can spend their energy on students, not paperwork.',
+  },
+  {
+    icon: Globe2,
+    title: 'One platform for every campus',
+    body: 'A calm, dependable standard for Moroccan engineering schools, universities and vocational institutes.',
+  },
+]
+
 export default function Landing() {
   const auth = useAuthContext()
   const openTarget = auth.profile ? ROLE_HOME[auth.profile.role] ?? '/app' : '/sign-in'
@@ -74,6 +154,7 @@ export default function Landing() {
           </span>
         </Link>
         <nav className="landing-nav-links" aria-label="Product">
+          <a href="#problems">Problems</a>
           <a href="#features">Features</a>
           <a href="#how">How it works</a>
           <a href="#roles">Roles</a>
@@ -178,7 +259,29 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="landing-section" id="features">
+      <section className="landing-section" id="problems">
+        <div className="landing-section-head">
+          <span className="eyebrow">Problems faced by teachers</span>
+          <h2>Attendance still runs on paper, memory and late-night spreadsheets</h2>
+          <p>
+            Before a single grade is discussed, someone has to reconstruct who was in the room. These are the
+            four costs teachers carry every week.
+          </p>
+        </div>
+        <div className="problem-grid">
+          {PROBLEMS.map((problem) => (
+            <article key={problem.title} className="problem">
+              <span className="p-icon"><problem.icon size={18} /></span>
+              <div>
+                <h3>{problem.title}</h3>
+                <p>{problem.body}</p>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="landing-section alt" id="features">
         <div className="landing-section-head">
           <span className="eyebrow">The platform</span>
           <h2>Built around the way teaching actually works</h2>
@@ -198,7 +301,7 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="landing-section alt" id="how">
+      <section className="landing-section" id="how">
         <div className="landing-section-head">
           <span className="eyebrow">From zero to first session</span>
           <h2>Three steps. One afternoon.</h2>
@@ -218,7 +321,7 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="landing-section" id="roles">
+      <section className="landing-section alt" id="roles">
         <div className="landing-section-head">
           <span className="eyebrow">One workspace, three lenses</span>
           <h2>Everyone sees exactly what they should</h2>
@@ -263,7 +366,47 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="landing-section alt">
+      <section className="landing-section" id="stack">
+        <div className="landing-section-head">
+          <span className="eyebrow">Built with tools you can trust</span>
+          <h2>A small, proven stack behind every check-in</h2>
+          <p>Each layer has one job. Together they keep sign-in secure, attendance durable and the interface quick on any phone.</p>
+        </div>
+        <div className="tool-grid">
+          {TOOLS.map((tool) => (
+            <article key={tool.name} className="tool-card">
+              <span className="tool-logo">
+                <img src={tool.logo} alt={`${tool.name} logo`} loading="lazy" width="24" height="24" />
+              </span>
+              <h3>{tool.name}</h3>
+              <span className="tool-role">{tool.role}</span>
+              <p>{tool.body}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="landing-section alt" id="vision">
+        <div className="landing-section-head">
+          <span className="eyebrow">Our vision</span>
+          <h2>Attendance that earns trust, without costing teachers their evening</h2>
+          <p>
+            ClassTrack is not a dashboard for its own sake. It is a commitment to evidence, fairness and time
+            returned to the classroom.
+          </p>
+        </div>
+        <div className="vision-grid">
+          {VISIONS.map((vision) => (
+            <article key={vision.title} className="vision-card">
+              <span className="v-icon"><vision.icon size={19} /></span>
+              <h3>{vision.title}</h3>
+              <p>{vision.body}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="landing-section">
         <div className="grid grid-2" style={{ alignItems: 'center', gap: 40 }}>
           <div>
             <span className="eyebrow" style={{ color: 'var(--indigo-600)' }}>AI-assisted setup</span>
