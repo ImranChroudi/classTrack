@@ -5,6 +5,7 @@ import {
   BarChart3,
   BookOpen,
   CalendarDays,
+  Camera,
   Check,
   CheckCircle2,
   ClipboardCheck,
@@ -12,14 +13,19 @@ import {
   FileText,
   Globe2,
   GraduationCap,
+  Languages,
+  LineChart,
+  Plug,
   QrCode,
   Rocket,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Target,
   TrendingDown,
   Users,
   Wand2,
+  WifiOff,
 } from 'lucide-react'
 import { useAuthContext, ROLE_HOME } from '../../lib/auth'
 import { Badge, LinkButton } from '../../components/ui'
@@ -137,6 +143,51 @@ const VISIONS = [
   },
 ]
 
+const ROADMAP = [
+  {
+    icon: Camera,
+    title: 'Face-assisted check-in',
+    body: 'Camera verification for large lecture halls and exam rooms, always confirmed by the teacher before saving.',
+    status: 'Next',
+    tone: 'success',
+  },
+  {
+    icon: WifiOff,
+    title: 'Offline attendance mode',
+    body: 'Keep marking the register when campus Wi-Fi drops, then sync safely the moment the connection returns.',
+    status: 'Next',
+    tone: 'success',
+  },
+  {
+    icon: Smartphone,
+    title: 'Student app with absence alerts',
+    body: 'A mobile record for students, with reminders before a session and alerts when their rate falls below the threshold.',
+    status: 'Planned',
+    tone: 'warning',
+  },
+  {
+    icon: Plug,
+    title: 'Moodle & Google Classroom sync',
+    body: 'Import rosters and push attendance back to the tools faculties already use, without duplicate data entry.',
+    status: 'Planned',
+    tone: 'warning',
+  },
+  {
+    icon: LineChart,
+    title: 'Institution early-warning analytics',
+    body: 'Spot departments, modules and students at risk across the whole institution before the exam session arrives.',
+    status: 'Exploring',
+    tone: 'neutral',
+  },
+  {
+    icon: Languages,
+    title: 'Arabic, French and English',
+    body: 'A fully translated interface with right-to-left support, so every teacher works in the language they think in.',
+    status: 'Exploring',
+    tone: 'neutral',
+  },
+]
+
 export default function Landing() {
   const auth = useAuthContext()
   const openTarget = auth.profile ? ROLE_HOME[auth.profile.role] ?? '/app' : '/sign-in'
@@ -156,8 +207,8 @@ export default function Landing() {
         <nav className="landing-nav-links" aria-label="Product">
           <a href="#problems">Problems</a>
           <a href="#features">Features</a>
-          <a href="#how">How it works</a>
           <a href="#roles">Roles</a>
+          <a href="#roadmap">Roadmap</a>
           <Link to="/check-in">Student check-in</Link>
         </nav>
         <div className="row gap-8">
@@ -388,7 +439,7 @@ export default function Landing() {
 
       <section className="landing-section alt" id="vision">
         <div className="landing-section-head">
-          <span className="eyebrow">Our vision</span>
+          <span className="eyebrow">What we stand for</span>
           <h2>Attendance that earns trust, without costing teachers their evening</h2>
           <p>
             ClassTrack is not a dashboard for its own sake. It is a commitment to evidence, fairness and time
@@ -462,6 +513,44 @@ export default function Landing() {
             </div>
           </div>
         </div>
+      </section>
+
+      <section className="landing-section alt" id="roadmap">
+        <div className="landing-section-head">
+          <span className="eyebrow">The road ahead</span>
+          <h2>Our vision for the future</h2>
+          <p>
+            ClassTrack today replaces the paper register. Tomorrow it should give every teacher and student a
+            complete, trustworthy picture of the term — without adding a single extra task.
+          </p>
+        </div>
+
+        <div className="roadmap-vision">
+          <span className="rv-icon"><Sparkles size={19} /></span>
+          <p>
+            <strong>By 2030,</strong> every classroom in Morocco should have a digital attendance record that is
+            as easy to trust as it is to take. No lost sheets, no end-of-term reconstruction, and no student
+            slipping through the cracks unnoticed.
+          </p>
+        </div>
+
+        <div className="roadmap-grid">
+          {ROADMAP.map((item) => (
+            <article key={item.title} className="roadmap-card">
+              <div className="row between" style={{ alignItems: 'flex-start' }}>
+                <span className="r-icon"><item.icon size={18} /></span>
+                <Badge tone={item.tone}>{item.status}</Badge>
+              </div>
+              <h3>{item.title}</h3>
+              <p>{item.body}</p>
+            </article>
+          ))}
+        </div>
+
+        <p className="roadmap-note">
+          Priorities are shaped with teachers and administrators. Have a workflow we should support next?
+          <a href="mailto:hello@classtrack.app"> Tell us</a>.
+        </p>
       </section>
 
       <div className="landing-cta-band">
